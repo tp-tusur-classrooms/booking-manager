@@ -4,6 +4,7 @@ import { primaryButton, StatePanel } from '../ui';
 import { classroomsApi, requestStatus, type Classroom } from './classrooms/api';
 import { equipmentText, RoomPhoto, roomSummary, seats } from './classrooms/room-view';
 import { useRequest } from './classrooms/use-request';
+import { RoomBooking } from './room-booking';
 
 function RoomDetails({ room }: { room: Classroom }) {
   return (
@@ -40,6 +41,7 @@ function RoomDetails({ room }: { room: Classroom }) {
           </dl>
         </section>
       </div>
+      <RoomBooking room={room} />
     </>
   );
 }

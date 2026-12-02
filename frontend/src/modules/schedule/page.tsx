@@ -66,13 +66,13 @@ function FreeCell() {
 function ScheduleTable({ data, date, editable }: { data: DaySchedule; date: string; editable: boolean }) {
   const lessonsAt = (lessons: Lesson[], period: Period) =>
     lessons.filter((lesson) => lesson.period.start_time < period.end_time && lesson.period.end_time > period.start_time);
-  const busyDay = data.items.some((row) => row.lessons.length > 0);
+  const busyDay = data.items.some((row) => row.lessons.length > 0 || Boolean(row.bookings?.length));
 
   return (
     <>
       {!busyDay && (
         <p role="status" className="mt-6 rounded-xl bg-white px-5 py-4 text-sm leading-[22px] text-muted ring-1 ring-line">
-          Учебных занятий на эту дату нет.
+          Занятий и бронирований на эту дату нет.
         </p>
       )}
       <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
@@ -94,7 +94,7 @@ function ScheduleTable({ data, date, editable }: { data: DaySchedule; date: stri
             </tr>
           </thead>
           <tbody>
-            {data.items.map(({ room, lessons }) => (
+            {data.items.map(({ room, lessons, bookings }) => (
               <tr key={room.id} className="[&:not(:last-child)>*]:border-b [&>*]:border-line">
                 <th scope="row" className="sticky left-0 z-10 bg-white px-6 py-3 align-middle font-normal">
                   <span className="block font-bold whitespace-nowrap">Ауд. {room.number}</span>
@@ -104,6 +104,7 @@ function ScheduleTable({ data, date, editable }: { data: DaySchedule; date: stri
                 </th>
                 {data.periods.map((period) => {
                   const entries = lessonsAt(lessons, period);
+                  const booking = bookings?.find((item) => item.period.start_time < period.end_time && item.period.end_time > period.start_time);
                   const place = `Ауд. ${room.number}, ${periodTime(period)}`;
                   return (
                     <td key={period.id} className="h-[76px] px-2 py-2 align-top last:pr-6">
@@ -117,6 +118,11 @@ function ScheduleTable({ data, date, editable }: { data: DaySchedule; date: stri
                               <LessonCell lesson={lesson} />
                             </Link>
                           ) : <LessonCell key={lesson.id} lesson={lesson} />)}
+                        </div>
+                      ) : booking ? (
+                        <div className="rounded-[10px] border border-line bg-page px-3 py-2.5 text-xs">
+                          <span className="block font-bold">Бронь</span>
+                          {booking.title && <span className="mt-1 block text-muted">{booking.title}</span>}
                         </div>
                       ) : editable ? (
                         <Link
