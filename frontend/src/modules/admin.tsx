@@ -2,6 +2,7 @@ import { useCallback, type ReactNode } from 'react';
 import { Link, Route, Routes, useLocation, useParams } from 'react-router';
 import { classroomsApi, requestStatus } from './classrooms/api';
 import { useRequest } from './classrooms/use-request';
+import { roomDraftsEnabled } from './classrooms/create-api';
 import { ClassroomCreate } from './classrooms/create';
 import { UserCreate } from './user-create';
 
@@ -42,7 +43,7 @@ function ClassroomList() {
       </div>
       {state?.created && (
         <p role="status" className="mb-6 rounded-xl bg-[#e7f3ed] px-5 py-4 text-[#246447]">
-          Аудитория добавлена и опубликована
+          {state.created === 'draft' ? 'Черновик сохранён' : state.created === 'updated' ? 'Изменения сохранены' : 'Аудитория опубликована'}
         </p>
       )}
       <section aria-label="Список аудиторий" className={panel}>
@@ -105,7 +106,9 @@ function ClassroomDetails() {
         {result.status === 'ready' && (
           <div className="grid gap-6 md:grid-cols-2">
             <div>
-              <h1 className="mb-5 text-[32px] font-bold">Аудитория {result.data.number}</h1>
+              <h1 className="mb-3 text-[32px] font-bold">Аудитория {result.data.number}</h1>
+              <p className="mb-4 text-sm text-muted">{statusBadge[result.data.status].label}</p>
+              {roomDraftsEnabled && <Link to="edit" className={`${button} mb-5`}>Редактировать</Link>}
               <dl className="grid gap-4 text-sm">
                 <div><dt className="text-[#626674]">Расположение</dt><dd>{result.data.building.name} · {result.data.floor} этаж</dd></div>
                 <div><dt className="text-[#626674]">Вместимость</dt><dd>{result.data.capacity}</dd></div>
@@ -121,6 +124,15 @@ function ClassroomDetails() {
   );
 }
 
+function ClassroomEdit() {
+  const { id = '' } = useParams();
+  const load = useCallback((signal: AbortSignal) => classroomsApi.get(id, signal), [id]);
+  const { result, retry } = useRequest(load);
+  if (result.status === 'loading') return <p role="status">Загрузка аудитории…</p>;
+  if (result.status === 'error') return <RequestFailure retry={retry}>Не удалось открыть аудиторию.</RequestFailure>;
+  return <ClassroomCreate key={id} room={result.data} />;
+}
+
 export function AdminPage() {
   return (
     <Routes>
@@ -128,6 +140,7 @@ export function AdminPage() {
       <Route path="users/new" element={<UserCreate />} />
       <Route path="new" element={<ClassroomCreate />} />
       <Route path=":id" element={<ClassroomDetails />} />
+      {roomDraftsEnabled && <Route path=":id/edit" element={<ClassroomEdit />} />}
     </Routes>
   );
 }
