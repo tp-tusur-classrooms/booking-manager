@@ -3,6 +3,7 @@ import { Link, Route, Routes, useLocation, useParams } from 'react-router';
 import { classroomsApi, requestStatus } from './classrooms/api';
 import { useRequest } from './classrooms/use-request';
 import { ClassroomCreate } from './classrooms/create';
+import { UserCreate } from './user-create';
 
 const statusBadge = {
   published: { label: 'Опубликована', className: 'bg-[#e7f3ed] text-[#246447]' },
@@ -34,7 +35,10 @@ function ClassroomList() {
           <h1 className="text-[32px] leading-tight font-bold">Управление аудиториями</h1>
           <p className="mt-2 text-sm text-[#626674]">Каталог помещений и доступность для бронирования.</p>
         </div>
-        <Link to="new" className={button}>Добавить аудиторию</Link>
+        <div className="flex flex-wrap gap-3">
+          <Link to="users/new" className={button}>Создать пользователя</Link>
+          <Link to="new" className={button}>Добавить аудиторию</Link>
+        </div>
       </div>
       {state?.created && (
         <p role="status" className="mb-6 rounded-xl bg-[#e7f3ed] px-5 py-4 text-[#246447]">
@@ -121,6 +125,7 @@ export function AdminPage() {
   return (
     <Routes>
       <Route index element={<ClassroomList />} />
+      <Route path="users/new" element={<UserCreate />} />
       <Route path="new" element={<ClassroomCreate />} />
       <Route path=":id" element={<ClassroomDetails />} />
     </Routes>
