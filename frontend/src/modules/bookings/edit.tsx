@@ -9,6 +9,7 @@ import { useRequest } from '../classrooms/use-request';
 import { periodTime, scheduleApi, type Period } from '../schedule/api';
 import { formatDayWeekday, isDate, today } from '../schedule/dates';
 import { bookingsApi, type Booking, type PeriodAvailability, type RoomAvailability } from './api';
+import type { BookingFlash } from './page';
 
 type Field = 'room_id' | 'date' | 'period_id' | 'title' | 'participants' | 'comment';
 
@@ -138,6 +139,16 @@ function failure(error: unknown): { errors: Errors; problem: Problem; conflict?:
     };
   }
   return { errors: {}, problem: { title: 'Не удалось сохранить изменения', text: data?.message ?? 'Попробуйте ещё раз.' } };
+}
+
+function changeFlash(before: Booking, after: Booking): BookingFlash {
+  const title = 'Бронь изменена';
+  if (after.room.id !== before.room.id) {
+    return { title, text: `Аудитория изменена на ${after.room.number}. Бронь аудитории ${before.room.number} освобождена.` };
+  }
+  if (after.date !== before.date) return { title, text: 'Дата изменена. Прежнее время снова доступно.' };
+  if (after.period.id !== before.period.id) return { title, text: 'Период изменён. Прежний период снова доступен.' };
+  return { title, text: 'Изменения сохранены.' };
 }
 
 interface Suggestions {
@@ -282,7 +293,7 @@ function EditForm({ data }: { data: EditData }) {
     setSaving(true);
     setProblem(null);
     try {
-      await bookingsApi.update(booking.id, {
+      const updated = await bookingsApi.update(booking.id, {
         room_id: values.room_id,
         date: values.date,
         period_id: values.period_id,
@@ -290,7 +301,7 @@ function EditForm({ data }: { data: EditData }) {
         participants: Number(values.participants),
         comment: values.comment.trim() || null,
       });
-      navigate(back);
+      navigate(back, { state: { flash: changeFlash(booking, updated) } });
     } catch (error) {
       const result = failure(error);
       setErrors(result.errors);

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfirmDialog, Notice, primaryButton, secondaryButton, StatePanel } from '../../ui';
 import { requestStatus } from '../classrooms/api';
 import { useRequest } from '../classrooms/use-request';
@@ -26,12 +26,12 @@ const empty: Record<BookingSection, { title: string; text: string }> = {
 };
 
 const columns = [
-  { label: 'Аудитория', width: 'w-[14%]' },
-  { label: 'Занятие', width: 'w-[26%]' },
-  { label: 'Дата', width: 'w-[16%]' },
-  { label: 'Время', width: 'w-[13%]' },
+  { label: 'Аудитория', width: 'w-[13%]' },
+  { label: 'Занятие', width: 'w-[23%]' },
+  { label: 'Дата', width: 'w-[15%]' },
+  { label: 'Время', width: 'w-[12%]' },
   { label: 'Статус', width: 'w-[13%]' },
-  { label: 'Действия', width: 'w-[18%]' },
+  { label: 'Действия', width: 'w-[24%]' },
 ];
 
 const panel = 'rounded-2xl border border-line bg-white';
@@ -87,14 +87,23 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
       </td>
       <td className="py-4">
         {booking.section === 'upcoming' ? (
-          <button
-            type="button"
-            onClick={() => onCancel(booking)}
-            aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
-            className={`${textButton} -ml-3`}
-          >
-            Отменить
-          </button>
+          <div className="flex items-center gap-3">
+            <Link
+              to={`/bookings/${encodeURIComponent(booking.id)}/edit`}
+              aria-label={`Изменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
+              className={`${secondaryButton} px-[18px]`}
+            >
+              Изменить
+            </Link>
+            <button
+              type="button"
+              onClick={() => onCancel(booking)}
+              aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
+              className={textButton}
+            >
+              Отменить
+            </button>
+          </div>
         ) : (
           <span aria-label="Действия недоступны" className="text-muted">
             —
@@ -108,7 +117,7 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
 function BookingTable({ bookings, onCancel }: { bookings: Booking[]; onCancel: (booking: Booking) => void }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] table-fixed text-left text-sm leading-[22px]">
+      <table className="w-full min-w-[940px] table-fixed text-left text-sm leading-[22px]">
         <thead className="border-b border-line text-xs leading-[18px] text-muted">
           <tr>
             {columns.map((column) => (
@@ -321,10 +330,26 @@ function SuccessNotice({ title, text }: { title: string; text: string }) {
   );
 }
 
+export interface BookingFlash {
+  title: string;
+  text: string;
+}
+
+function readFlash(state: unknown): BookingFlash | null {
+  const flash = (state as { flash?: Partial<BookingFlash> } | null)?.flash;
+  return typeof flash?.title === 'string' && typeof flash.text === 'string' ? { title: flash.title, text: flash.text } : null;
+}
+
 export function BookingsPage() {
   const [params, setParams] = useSearchParams();
   const section = readSection(params.get('section'));
-  const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState<BookingFlash | null>(() => readFlash(location.state));
+
+  useEffect(() => {
+    if (readFlash(location.state)) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
 
   function cancelled(booking: Booking) {
     setNotice({
