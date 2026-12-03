@@ -11,8 +11,7 @@ from src.domain.common.models import User
 from src.domain.security.services import HasherService
 from src.domain.users.repositories import UserRepository
 from src.domain.users.schemas import RegisterUserRequest
-from src.low.config.reader import ConfigReader
-from src.low.creds.reader import CredsReader
+from src.low.config.settings import load_settings
 from src.low.database import Database, UnitOfWork
 from src.low.exceptions import DublicateException, UserException
 
@@ -22,8 +21,7 @@ async def create_admin(config_dir: Path, request: RegisterUserRequest) -> None:
     data = request.to_create_user()
     data.role = "admin"
     data.password = HasherService().get_password_hash(data.password)
-    config = ConfigReader.load(config_dir / "config.json")
-    creds = CredsReader.load(config_dir / config.general.creds)
+    config, creds = load_settings(config_dir)
     database = Database(config.modules.database, creds.modules.database)
     try:
         async with database.session_factory() as session, UnitOfWork(session):

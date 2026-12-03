@@ -1,0 +1,12 @@
+services:
+  backend:
+    build:
+      context: .
+      labels:
+        org.opencontainers.image.source: https://github.com/tp-tusur-classrooms/booking-manager
+
+  frontend:
+    build:
+      context: frontend
+      labels:
+        org.opencontainers.image.source: https://github.com/tp-tusur-classrooms/booking-manager

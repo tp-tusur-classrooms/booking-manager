@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
-from sqlalchemy import Connection, pool
+from sqlalchemy import URL, Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 config = context.config
@@ -12,18 +12,14 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 from src.domain.common.models import Base  # noqa: E402
-from src.low.config.reader import ConfigReader  # noqa: E402
-from src.low.creds.reader import CredsReader  # noqa: E402
+from src.low.config.settings import load_settings  # noqa: E402
 from src.low.database.database import Database  # noqa: E402
 
 target_metadata = Base.metadata
 
 
-def _build_url() -> str:
-    """Читает URL из файлов конфигурации проекта."""
-    config_dir = Path("config/prod")
-    cfg = ConfigReader.load(config_dir / "config.json")
-    creds = CredsReader.load(config_dir / cfg.general.creds)
+def _build_url() -> URL:
+    cfg, creds = load_settings(Path("config/prod"))
     return Database(cfg.modules.database, creds.modules.database)._build_database_url()
 
 
