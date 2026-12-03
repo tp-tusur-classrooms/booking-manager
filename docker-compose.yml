@@ -1,16 +1,65 @@
 services:
   postgres:
     image: postgres:18
-    container_name: booking_manager_pg
     environment:
-      POSTGRES_USER: booking_manager
-      POSTGRES_PASSWORD: booking_manager_local
-      POSTGRES_DB: booking_manager
+      POSTGRES_USER: ${POSTGRES_USER:-booking_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-booking_manager}
     ports:
-      - 5432:5432
+      - "127.0.0.1:${BOOKING_DB_PORT:-5432}:5432"
     volumes:
       - booking_manager_pg_vol:/var/lib/postgresql
-    restart: always
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: ${BOOKING_IMAGE_PREFIX:-ghcr.io/tp-tusur-classrooms/booking-manager}-backend:${BOOKING_IMAGE_TAG:-local}
+    environment: &backend-env
+      BOOKING_CONFIG_MODE: env
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-booking_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-booking_manager}
+      BOOKING_JWT_SECRET: ${BOOKING_JWT_SECRET:?Set BOOKING_JWT_SECRET in .env}
+      BOOKING_PUBLIC_ORIGIN: ${BOOKING_PUBLIC_ORIGIN:-http://localhost:${BOOKING_HTTP_PORT:-8080}}
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: ${BOOKING_IMAGE_PREFIX:-ghcr.io/tp-tusur-classrooms/booking-manager}-backend:${BOOKING_IMAGE_TAG:-local}
+    environment: *backend-env
+    volumes:
+      - booking_manager_photos_vol:/app/public
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:4001/api/v1/ready', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    image: ${BOOKING_IMAGE_PREFIX:-ghcr.io/tp-tusur-classrooms/booking-manager}-frontend:${BOOKING_IMAGE_TAG:-local}
+    ports:
+      - "127.0.0.1:${BOOKING_HTTP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/']
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
 volumes:
   booking_manager_pg_vol:
+  booking_manager_photos_vol:

@@ -18,20 +18,99 @@ tests/                 Автоматические тесты бэкенда и
 .github/               CI и шаблон pull request
 frontend/              Пользовательские и административные страницы
 pyproject.toml, uv.lock Зависимости и их зафиксированные версии
-docker-compose.yml     Локальный PostgreSQL
+docker-compose.yml     Запуск фронтенда, бэкенда и PostgreSQL
+docker-compose.build.yml  Сборка образов из исходников
 ```
 
 Существующий бэкенд остаётся в корне; перемещение в `backend/` не требуется.
 
+## Запуск приложения через Docker Compose
+
+Для запуска опубликованной версии возьмите `docker-compose.yml` и
+`.env.example` из Git-тега этого выпуска. Скопируйте `.env.example` в
+`.env` рядом с Compose, задайте собственный пароль `POSTGRES_PASSWORD`
+и отдельный случайный ключ `BOOKING_JWT_SECRET` (например, вывод
+`openssl rand -hex 32`). В `BOOKING_IMAGE_TAG` укажите опубликованный тег
+версии `vX.Y.Z` или `sha-<полный SHA коммита>`. Оба образа используют
+один тег. Если пакеты приватные, предварительно выполните
+`docker login ghcr.io` с токеном с правом `read:packages`.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+Фронтенд доступен на <http://localhost:8080>. Caddy обслуживает вложенные
+маршруты и проксирует `/api` и `/public` в бэкенд. При запуске Compose ждёт
+готовности PostgreSQL, выполняет `alembic upgrade head` и запускает бэкенд
+только после успешной миграции. Результат можно посмотреть командами
+`docker compose logs migrate` и `docker compose ps -a`. Готовность API
+проверяется по `/api/v1/ready`, включая запрос к БД.
+
+`BOOKING_HTTP_PORT` меняет локальный HTTP-порт. Если приложение открывают
+по другому адресу, задайте `BOOKING_PUBLIC_ORIGIN` со схемой, хостом и портом
+без пути. Этот адрес используется в ссылках на фотографии. PostgreSQL
+доступен с хоста на loopback-порту 5432, который меняется через
+`BOOKING_DB_PORT`.
+
+Для сборки из исходников заполните секреты в `.env`, удалите из него
+`BOOKING_IMAGE_TAG` и выполните:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml build backend frontend
+docker compose up -d --wait
+```
+
+Создание администратора в запущенном приложении:
+
+```sh
+docker compose exec backend python -m scripts.create_admin --login admin --name "Администратор"
+```
+
+### Обновление и откат
+
+Перед обновлением запишите текущий `BOOKING_IMAGE_TAG` и сделайте согласованную
+резервную копию БД и каталога `/app/public` из контейнера `backend`. Делайте
+копию без пользовательских записей и загрузок. Храните `.env` вне Git.
+
+Для обновления возьмите Compose целевой версии, укажите её тег в `.env`
+и запустите команды:
+
+```sh
+docker compose pull
+docker compose stop frontend backend
+docker compose up -d --wait
+```
+
+Для отката верните Compose и тег предыдущей версии и повторите команды.
+Если новая миграция несовместима с предыдущим бэкендом, после остановки
+сервисов и перед `up` восстановите БД и фотографии из одной резервной
+копии, сделанной до обновления. Изменения после её создания будут потеряны.
+Используйте тот же каталог и имя проекта Compose, чтобы подключить
+существующие именованные тома. Обычный `docker compose down` их сохраняет.
+`docker compose down --volumes` удаляет БД и фотографии.
+
+### Выпуск образов
+
+После слияния в `main` отправьте Git-тег вида `vX.Y.Z` на нужный коммит
+этой ветки. CI выполняет проверки проекта и запускает Compose с новым
+PostgreSQL. После успеха он публикует `booking-manager-backend` и
+`booking-manager-frontend` в `ghcr.io/tp-tusur-classrooms/` с тегом версии
+и тегом `sha-<полный SHA коммита>`. Pull request запускает проверки и
+сборку для проверки Compose без публикации.
+
 ## Локальный запуск
 
 Установите Python 3.13, [uv](https://docs.astral.sh/uv/getting-started/installation/)
-и Docker Compose. Из корня репозитория:
+и Docker Compose. Для запуска бэкенда вне Docker скопируйте `.env.example`
+в `.env` и задайте `BOOKING_JWT_SECRET` и `POSTGRES_PASSWORD`. Для
+демонстрации с настройками по умолчанию пароль PostgreSQL — `booking_manager_local`.
+Из корня репозитория:
 
 ```sh
 uv sync --locked --dev
 uv run --frozen python scripts/configure.py
-docker compose up -d postgres
+docker compose up -d --wait postgres
 uv run --frozen alembic upgrade head
 uv run --frozen uvicorn main:create_app --factory --reload
 ```
@@ -39,8 +118,8 @@ uv run --frozen uvicorn main:create_app --factory --reload
 На Linux для работы `python-magic` нужна системная библиотека `libmagic1`;
 на Windows установите совместимую libmagic по инструкции python-magic.
 Настройки создаются в `config/prod/`; повторный запуск не перезаписывает их.
-Учётные данные из Compose предназначены только для локальной разработки.
-Для рабочего окружения задайте собственные секреты вне Git.
+Если изменили учётные данные или порт PostgreSQL в `.env`, укажите те же
+значения в `config/prod/config.json` и `config/prod/creds.json`.
 
 Для запуска фронтенда установите закреплённые версии Node.js и npm. Из
 каталога `frontend/` запустите `npm ci` и `npm run dev`, затем откройте

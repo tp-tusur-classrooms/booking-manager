@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!uv.lock
+!main.py
+!src/
+!src/**
+!alembic.ini
+!alembic/
+!alembic/**
+!config/
+!config/example/
+!config/example/config.json
+!scripts/
+!scripts/create_admin.py
+**/__pycache__/
+**/.env*

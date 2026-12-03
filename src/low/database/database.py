@@ -2,8 +2,7 @@ from collections.abc import AsyncGenerator
 from typing import Self
 
 from fastapi.concurrency import asynccontextmanager
-from pydantic import PostgresDsn
-from sqlalchemy import AsyncAdaptedQueuePool
+from sqlalchemy import URL, AsyncAdaptedQueuePool
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
     AsyncEngine,
@@ -69,16 +68,14 @@ class Database:
     def base(self) -> registry:
         return self._base
 
-    def _build_database_url(self: Self) -> str:
-        return str(
-            PostgresDsn.build(
-                scheme="postgresql+asyncpg",
-                username=self.creds.user,
-                password=self.creds.password,
-                host=self.cfg.server,
-                port=self.cfg.port,
-                path=self.cfg.db_name,
-            )
+    def _build_database_url(self: Self) -> URL:
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.creds.user,
+            password=self.creds.password,
+            host=self.cfg.server,
+            port=self.cfg.port,
+            database=self.cfg.db_name,
         )
 
     def _create_engine(self: Self) -> AsyncEngine:
