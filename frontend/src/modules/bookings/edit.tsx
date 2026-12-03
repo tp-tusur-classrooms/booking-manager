@@ -9,7 +9,7 @@ import { useRequest } from '../classrooms/use-request';
 import { periodTime, scheduleApi, type Period } from '../schedule/api';
 import { formatDayWeekday, isDate, today } from '../schedule/dates';
 import { bookingsApi, type Booking, type PeriodAvailability, type RoomAvailability } from './api';
-import type { BookingFlash } from './page';
+import type { Flash } from '../../flash';
 
 type Field = 'room_id' | 'date' | 'period_id' | 'title' | 'participants' | 'comment';
 
@@ -141,7 +141,7 @@ function failure(error: unknown): { errors: Errors; problem: Problem; conflict?:
   return { errors: {}, problem: { title: 'Не удалось сохранить изменения', text: data?.message ?? 'Попробуйте ещё раз.' } };
 }
 
-function changeFlash(before: Booking, after: Booking): BookingFlash {
+function changeFlash(before: Booking, after: Booking): Flash {
   const title = 'Бронь изменена';
   if (after.room.id !== before.room.id) {
     return { title, text: `Аудитория изменена на ${after.room.number}. Бронь аудитории ${before.room.number} освобождена.` };

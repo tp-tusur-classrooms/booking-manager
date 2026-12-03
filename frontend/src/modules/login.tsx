@@ -4,23 +4,24 @@ import { Navigate, useLocation } from 'react-router';
 import classroom from '../assets/classroom.png';
 import logo from '../assets/logo.svg';
 import { homeByRole, useSession } from '../session';
+import { Notice } from '../ui';
 
 type FieldName = 'login' | 'password';
 
-interface Notice {
+interface LoginNotice {
   tone: 'error' | 'warning';
   title: string;
   text: string;
   fields?: FieldName[];
 }
 
-const expiredNotice: Notice = {
+const expiredNotice: LoginNotice = {
   tone: 'warning',
   title: 'Сессия истекла',
   text: 'Войдите снова, чтобы продолжить.',
 };
 
-function emptyFieldsNotice(login: string, password: string): Notice | null {
+function emptyFieldsNotice(login: string, password: string): LoginNotice | null {
   if (!login && !password) {
     return {
       tone: 'error',
@@ -38,7 +39,7 @@ function emptyFieldsNotice(login: string, password: string): Notice | null {
   return null;
 }
 
-function failureNotice(error: unknown): Notice {
+function failureNotice(error: unknown): LoginNotice {
   const status = isAxiosError(error) ? error.response?.status : undefined;
   if (status === 400 || status === 401) {
     return {
@@ -51,15 +52,6 @@ function failureNotice(error: unknown): Notice {
   return { tone: 'error', title: 'Не удалось войти', text: 'Сервер недоступен. Попробуйте позже.' };
 }
 
-function NoticeBox({ notice }: { notice: Notice }) {
-  const background = notice.tone === 'error' ? 'bg-error-soft' : 'bg-warning-soft';
-  return (
-    <div role="alert" className={`flex flex-col gap-1 rounded-xl border border-line p-4 ${background}`}>
-      <p className="text-sm leading-5 text-ink">{notice.title}</p>
-      <p className="text-xs leading-[18px] text-muted">{notice.text}</p>
-    </div>
-  );
-}
 
 function Field({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -79,7 +71,7 @@ export function LoginPage() {
   const login = useSession((state) => state.login);
   const location = useLocation();
   const [values, setValues] = useState({ login: '', password: '' });
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<LoginNotice | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (status === 'authenticated' && user) {
@@ -130,7 +122,7 @@ export function LoginPage() {
         <form noValidate onSubmit={submit} className="flex w-full max-w-[464px] shrink-0 flex-col gap-6">
           <h1 className="text-[32px] leading-10 font-bold">Вход в систему</h1>
           <p className="text-sm leading-[22px] text-muted">Используйте учётную запись университета.</p>
-          {shown && <NoticeBox notice={shown} />}
+          {shown && <Notice tone={shown.tone} title={shown.title} text={shown.text} />}
           <Field
             label="Логин"
             name="login"

@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, type ApiError } from '../api';
-import { FormField, inputClass, primaryButton, secondaryButton } from '../ui';
+import { FormField, inputClass, Notice, primaryButton, secondaryButton } from '../ui';
 
 const fields = [
   { name: 'name', label: 'Имя', autocomplete: 'name' },
@@ -64,8 +64,16 @@ export function UserCreate() {
       <p className="mt-2 text-sm text-muted">Новая учётная запись получит роль пользователя.</p>
       <form noValidate onSubmit={(event) => void submit(event)} aria-busy={pending}
         className="mt-8 max-w-[640px] rounded-2xl border border-line bg-white p-6 sm:p-8">
-        {created && <p role="status" className="mb-5 rounded-xl bg-[#e7f3ed] p-4 text-sm text-[#246447]">Пользователь {created} создан. Можно создать следующего.</p>}
-        {message && <p role="alert" className="mb-5 text-sm text-danger">{message}</p>}
+        {created && (
+          <div className="mb-6">
+            <Notice tone="success" title={`Пользователь ${created} создан`} text="Можно создать следующего или вернуться к списку аудиторий." />
+          </div>
+        )}
+        {message && (
+          <div className="mb-6">
+            <Notice title="Не удалось создать пользователя" text={message} />
+          </div>
+        )}
         <fieldset disabled={pending} className="grid gap-5">
           {fields.map(({ name, label, autocomplete }) => (
             <FormField key={name} label={label} error={errors[name]}>

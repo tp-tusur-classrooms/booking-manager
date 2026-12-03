@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { ConfirmDialog, Notice, primaryButton, secondaryButton, StatePanel } from '../../ui';
+import { useCallback, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useFlash } from '../../flash';
+import { Badge, ConfirmDialog, Notice, primaryButton, secondaryButton, StatePanel, tertiaryButton, type Tone } from '../../ui';
 import { requestStatus } from '../classrooms/api';
 import { useRequest } from '../classrooms/use-request';
 import { periodTime } from '../schedule/api';
@@ -13,10 +14,10 @@ const sections: { id: BookingSection; label: string }[] = [
   { id: 'cancelled', label: 'Отменённые' },
 ];
 
-const badges: Record<BookingSection, { label: string; className: string }> = {
-  upcoming: { label: 'Подтверждена', className: 'bg-[#e7f3ed] text-[#246447]' },
-  past: { label: 'Завершена', className: 'bg-line text-muted' },
-  cancelled: { label: 'Отменена', className: 'bg-error-soft text-danger' },
+const badges: Record<BookingSection, { label: string; tone: Tone }> = {
+  upcoming: { label: 'Подтверждена', tone: 'success' },
+  past: { label: 'Завершена', tone: 'neutral' },
+  cancelled: { label: 'Отменена', tone: 'danger' },
 };
 
 const empty: Record<BookingSection, { title: string; text: string }> = {
@@ -35,9 +36,6 @@ const columns = [
 ];
 
 const panel = 'rounded-2xl border border-line bg-white';
-
-const textButton =
-  'inline-flex h-11 cursor-pointer items-center rounded-[10px] px-3 text-sm leading-5 text-ink outline-accent hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function readSection(value: string | null): BookingSection {
   return sections.some((section) => section.id === value) ? (value as BookingSection) : 'upcoming';
@@ -81,9 +79,7 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
       <td className="py-6 pr-4 whitespace-nowrap">{formatDay(booking.date)}</td>
       <td className="py-6 pr-4 whitespace-nowrap">{periodTime(booking.period)}</td>
       <td className="py-6 pr-4">
-        <span className={`inline-flex h-[26px] items-center rounded-full px-3 text-xs whitespace-nowrap ${badge.className}`}>
-          {badge.label}
-        </span>
+        <Badge tone={badge.tone}>{badge.label}</Badge>
       </td>
       <td className="py-4">
         {booking.section === 'upcoming' ? (
@@ -99,7 +95,7 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
               type="button"
               onClick={() => onCancel(booking)}
               aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
-              className={textButton}
+              className={tertiaryButton}
             >
               Отменить
             </button>
@@ -321,35 +317,10 @@ function SectionList({ section, onCancelled }: { section: BookingSection; onCanc
   );
 }
 
-function SuccessNotice({ title, text }: { title: string; text: string }) {
-  return (
-    <div role="status" className="mt-8 flex flex-col gap-1 rounded-xl border border-[#cfe6da] bg-[#e7f3ed] px-4 py-3.5">
-      <p className="text-sm leading-5 text-ink">{title}</p>
-      <p className="text-xs leading-[18px] text-muted">{text}</p>
-    </div>
-  );
-}
-
-export interface BookingFlash {
-  title: string;
-  text: string;
-}
-
-function readFlash(state: unknown): BookingFlash | null {
-  const flash = (state as { flash?: Partial<BookingFlash> } | null)?.flash;
-  return typeof flash?.title === 'string' && typeof flash.text === 'string' ? { title: flash.title, text: flash.text } : null;
-}
-
 export function BookingsPage() {
   const [params, setParams] = useSearchParams();
   const section = readSection(params.get('section'));
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [notice, setNotice] = useState<BookingFlash | null>(() => readFlash(location.state));
-
-  useEffect(() => {
-    if (readFlash(location.state)) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-  }, [location, navigate]);
+  const [notice, setNotice] = useFlash();
 
   function cancelled(booking: Booking) {
     setNotice({
@@ -370,7 +341,11 @@ export function BookingsPage() {
           Найти аудиторию
         </Link>
       </div>
-      {notice && <SuccessNotice title={notice.title} text={notice.text} />}
+      {notice && (
+        <div className="mt-8">
+          <Notice tone="success" title={notice.title} text={notice.text} />
+        </div>
+      )}
       <SectionTabs active={section} onSelect={() => setNotice(null)} />
       <div className="mt-8">
         <SectionList key={section} section={section} onCancelled={cancelled} />

@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { FormField, inputClass, MenuSelect, Pagination, plural, primaryButton, secondaryButton, StatePanel, type MenuOption } from '../../ui';
+import {
+  Badge,
+  FormField,
+  inputClass,
+  MenuSelect,
+  Pagination,
+  plural,
+  primaryButton,
+  secondaryButton,
+  StatePanel,
+  tertiaryButton,
+  type MenuOption,
+  type Tone,
+} from '../../ui';
 import { classroomsApi, type Classroom } from './api';
 import { getClassroomOptions } from './create-api';
 import { hasConditions, readRoomQuery, writeRoomQuery, type RoomQuery, type SortBy } from './query';
@@ -9,9 +22,9 @@ import { useDebounced, useRoomQuery } from './use-room-query';
 
 const PAGE_SIZE = 20;
 
-const statusBadge = {
-  published: { label: 'Опубликована', className: 'bg-[#e7f3ed] text-[#246447]' },
-  draft: { label: 'Черновик', className: 'bg-line text-ink' },
+const statusBadge: Record<Classroom['status'], { label: string; tone: Tone }> = {
+  published: { label: 'Опубликована', tone: 'success' },
+  draft: { label: 'Черновик', tone: 'neutral' },
 };
 
 const columns: { label: string; width: string; sort?: SortBy }[] = [
@@ -104,7 +117,7 @@ function Filters({
         <button
           type="button"
           onClick={onReset}
-          className="h-12 cursor-pointer justify-self-start rounded-[10px] px-3 text-sm leading-5 text-ink outline-accent hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2 sm:-ml-3 lg:mt-7 lg:ml-0"
+          className={`${tertiaryButton} justify-self-start sm:-ml-4 lg:mt-[30px] lg:ml-0`}
         >
           Сбросить
         </button>
@@ -156,9 +169,7 @@ function RoomsTable({ rooms, query, onSort }: { rooms: Classroom[]; query: RoomQ
               <td className="pr-4">{typeof room.capacity === 'number' ? room.capacity : '—'}</td>
               <td className="pr-4">{equipmentList(room)}</td>
               <td className="pr-4">
-                <span className={`inline-flex h-[26px] items-center rounded-full px-2.5 text-xs whitespace-nowrap ${statusBadge[room.status].className}`}>
-                  {statusBadge[room.status].label}
-                </span>
+                <Badge tone={statusBadge[room.status].tone}>{statusBadge[room.status].label}</Badge>
               </td>
               <td>
                 <Link
