@@ -1,9 +1,11 @@
+import { primaryButton } from '../ui';
+import { ClassroomList } from './classrooms/admin-list';
 import { useCallback, type ReactNode } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router';
 import { classroomsApi, requestStatus } from './classrooms/api';
 import { useRequest } from './classrooms/use-request';
-import { ClassroomList } from './classrooms/admin-list';
 import { ClassroomCreate } from './classrooms/create';
+import { UserCreate } from './user-create';
 
 const panel = 'rounded-2xl border border-[#e4e4ea] bg-white p-6';
 
@@ -34,10 +36,12 @@ function ClassroomDetails() {
         {result.status === 'ready' && (
           <div className="grid gap-6 md:grid-cols-2">
             <div>
-              <h1 className="mb-5 text-[32px] font-bold">Аудитория {result.data.number}</h1>
+              <h1 className="mb-3 text-[32px] font-bold">Аудитория {result.data.number}</h1>
+              <p className="mb-4 text-sm text-muted">{result.data.status === 'published' ? 'Опубликована' : 'Черновик'}</p>
+              <Link to="edit" className={`${primaryButton} mb-5`}>Редактировать</Link>
               <dl className="grid gap-4 text-sm">
-                <div><dt className="text-[#626674]">Расположение</dt><dd>{result.data.building.name} · {result.data.floor} этаж</dd></div>
-                <div><dt className="text-[#626674]">Вместимость</dt><dd>{result.data.capacity}</dd></div>
+                <div><dt className="text-[#626674]">Расположение</dt><dd>{result.data.building.name} · {result.data.floor == null ? 'этаж не указан' : result.data.floor + ' этаж'}</dd></div>
+                <div><dt className="text-[#626674]">Вместимость</dt><dd>{result.data.capacity ?? 'Не указана'}</dd></div>
                 <div><dt className="text-[#626674]">Оборудование</dt><dd>{result.data.equipment.map(({ name }) => name).join(', ') || 'Не указано'}</dd></div>
                 {result.data.description && <div><dt className="text-[#626674]">Описание</dt><dd>{result.data.description}</dd></div>}
               </dl>
@@ -50,12 +54,23 @@ function ClassroomDetails() {
   );
 }
 
+function ClassroomEdit() {
+  const { id = '' } = useParams();
+  const load = useCallback((signal: AbortSignal) => classroomsApi.get(id, signal), [id]);
+  const { result, retry } = useRequest(load);
+  if (result.status === 'loading') return <p role="status">Загрузка аудитории…</p>;
+  if (result.status === 'error') return <RequestFailure retry={retry}>Не удалось открыть аудиторию.</RequestFailure>;
+  return <ClassroomCreate key={id} room={result.data} />;
+}
+
 export function AdminPage() {
   return (
     <Routes>
       <Route index element={<ClassroomList />} />
+      <Route path="users/new" element={<UserCreate />} />
       <Route path="new" element={<ClassroomCreate />} />
       <Route path=":id" element={<ClassroomDetails />} />
+      <Route path=":id/edit" element={<ClassroomEdit />} />
     </Routes>
   );
 }

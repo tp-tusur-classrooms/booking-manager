@@ -2,11 +2,11 @@ import { isAxiosError } from 'axios';
 import { api } from '../../api';
 import { type Classroom, type Reference } from './api';
 
-type ClassroomInput = {
+export type ClassroomInput = {
   number: string;
   building_id: string;
-  floor: number;
-  capacity: number;
+  floor: number | null;
+  capacity: number | null;
   equipment_ids: string[];
   description: string | null;
 };
@@ -26,7 +26,7 @@ export async function getClassroomOptions(signal: AbortSignal) {
 export async function createClassroom(input: ClassroomInput) {
   const { data } = await api.post<Classroom>('/rooms', input);
   if (!data?.id) throw new Error('Некорректный ответ при создании аудитории');
-  return data.id;
+  return data;
 }
 
 export async function uploadClassroomPhoto(id: string, photo: File) {
@@ -44,4 +44,9 @@ export function validationDetails(error: unknown) {
   if (!isAxiosError<{ errors?: { field: string; message: string }[] }>(error)) return [];
   const issues = error.response?.data?.errors;
   return Array.isArray(issues) ? issues : [];
+}
+
+export async function updateClassroom(id: string, input: ClassroomInput) {
+  const { data } = await api.patch<Classroom>(`/rooms/${encodeURIComponent(id)}`, input);
+  return data;
 }

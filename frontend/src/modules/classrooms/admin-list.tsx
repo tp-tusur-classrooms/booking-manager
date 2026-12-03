@@ -232,13 +232,14 @@ export function ClassroomList() {
           <h1 className="text-[32px] leading-10 font-bold">Управление аудиториями</h1>
           <p className="mt-2 text-sm leading-[22px] text-muted">Каталог помещений и доступность для бронирования.</p>
         </div>
-        <Link to="new" className={`${primaryButton} sm:mt-3`}>
-          Добавить аудиторию
-        </Link>
+        <div className="flex flex-wrap gap-3 sm:mt-3">
+          <Link to="users/new" className={secondaryButton}>Создать пользователя</Link>
+          <Link to="new" className={primaryButton}>Добавить аудиторию</Link>
+        </div>
       </div>
       {state?.created && (
         <p role="status" className="mb-6 rounded-xl bg-[#e7f3ed] px-5 py-4 text-[#246447]">
-          Аудитория добавлена и опубликована
+          {state.created === 'draft' ? 'Черновик сохранён' : state.created === 'updated' ? 'Изменения сохранены' : 'Аудитория опубликована'}
         </p>
       )}
       <section aria-label="Список аудиторий" aria-busy={result.status === 'loading' || stale} className="rounded-2xl border border-line bg-white p-6">

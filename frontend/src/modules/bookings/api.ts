@@ -72,6 +72,10 @@ export const bookingsApi = {
     if (!data?.id) throw new Error('Некорректная бронь');
     return data;
   },
+  async create(booking: BookingWrite) {
+    const { data } = await api.post<Booking>('/bookings', booking);
+    return data;
+  },
   async update(id: string, booking: BookingWrite) {
     const { data } = await api.put<Booking>(`/bookings/${encodeURIComponent(id)}`, booking);
     return data;
