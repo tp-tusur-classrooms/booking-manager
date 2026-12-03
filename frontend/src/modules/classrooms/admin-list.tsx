@@ -17,7 +17,7 @@ import {
 } from '../../ui';
 import { classroomsApi, type Classroom } from './api';
 import { getClassroomOptions } from './create-api';
-import { roomPlace, roomStatus } from './room-view';
+import { roomPlace, roomStatus, seats } from './room-view';
 import { hasConditions, readRoomQuery, writeRoomQuery, type RoomQuery, type SortBy } from './query';
 import { useRequest } from './use-request';
 import { useDebounced, useRoomQuery } from './use-room-query';
@@ -37,6 +37,13 @@ const statuses: MenuOption[] = [
   { value: '', label: 'Все статусы' },
   { value: 'published', label: 'Опубликованные' },
   { value: 'draft', label: 'Черновики' },
+];
+
+const sorts: MenuOption[] = [
+  { value: 'building:asc', label: 'По корпусу' },
+  { value: 'number:asc', label: 'По номеру' },
+  { value: 'capacity:desc', label: 'Сначала вместительные' },
+  { value: 'capacity:asc', label: 'Сначала небольшие' },
 ];
 
 function equipmentList(room: Classroom) {
@@ -106,6 +113,18 @@ function Filters({
           onChange={(value) => onChange({ status: value as RoomQuery['status'] })}
         />
       </FormField>
+      <FormField label="Сортировка" className="lg:hidden">
+        <MenuSelect
+          value={sorts.some((item) => item.value === `${query.sort_by}:${query.sort_order}`) ? `${query.sort_by}:${query.sort_order}` : ''}
+          options={sorts}
+          placeholder="Сортировка"
+          markSelected={false}
+          onChange={(value) => {
+            const [sortBy, sortOrder] = value.split(':') as [RoomQuery['sort_by'], RoomQuery['sort_order']];
+            onChange({ sort_by: sortBy, sort_order: sortOrder });
+          }}
+        />
+      </FormField>
       {hasConditions(query) && (
         <button
           type="button"
@@ -119,10 +138,37 @@ function Filters({
   );
 }
 
+function RoomCard({ room }: { room: Classroom }) {
+  const status = roomStatus[room.status];
+  return (
+    <li className="flex flex-col gap-4 py-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-sm leading-[22px] break-words">Ауд. {room.number}</p>
+          <p className="text-xs leading-[18px] break-words text-muted">
+            {roomPlace(room)} · {typeof room.capacity === 'number' ? seats(room.capacity) : 'мест не указано'}
+          </p>
+          <p className="text-xs leading-[18px] break-words text-muted">{equipmentList(room)}</p>
+        </div>
+        <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+      <Link to={encodeURIComponent(room.id)} aria-label={`Посмотреть аудиторию ${room.number}`} className={`${secondaryButton} w-fit px-[18px]`}>
+        Посмотреть
+      </Link>
+    </li>
+  );
+}
+
 function RoomsTable({ rooms, query, onSort }: { rooms: Classroom[]; query: RoomQuery; onSort: (sort: SortBy) => void }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[880px] table-fixed text-left text-sm leading-[22px]">
+    <>
+    <ul aria-label="Аудитории" className="divide-y divide-line lg:hidden">
+      {rooms.map((room) => (
+        <RoomCard key={room.id} room={room} />
+      ))}
+    </ul>
+    <div className="hidden lg:block">
+      <table className="w-full table-fixed text-left text-sm leading-[22px]">
         <thead className="border-b border-line text-xs leading-[18px] text-muted">
           <tr>
             {columns.map((column) => {
@@ -178,6 +224,7 @@ function RoomsTable({ rooms, query, onSort }: { rooms: Classroom[]; query: RoomQ
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

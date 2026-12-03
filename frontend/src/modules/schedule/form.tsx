@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { ApiError } from '../../api';
-import { ConfirmDialog, FormField, inputClass, Notice, primaryButton, secondaryButton, StatePanel } from '../../ui';
+import { ConfirmDialog, FormField, inputClass, MenuSelect, Notice, primaryButton, secondaryButton, StatePanel } from '../../ui';
 import { classroomsApi, requestStatus, type Classroom } from '../classrooms/api';
 import { useRequest } from '../classrooms/use-request';
 import { periodTime, scheduleApi, type Lesson, type LessonWrite, type Period } from './api';
@@ -220,24 +220,25 @@ function LessonForm({ data, lessonId, backDate }: { data: FormData; lessonId?: s
       <h2 className="text-[22px] leading-[30px] font-bold">Детали занятия</h2>
       <div className="grid gap-6 sm:grid-cols-3">
         <FormField label="Аудитория" error={errors.room_id}>
-          <select value={values.room_id} onChange={change('room_id')} className={inputClass}>
-            <option value="">Выберите аудиторию</option>
-            {data.rooms.map((room) => (
-              <option key={room.id} value={room.id}>
-                Ауд. {room.number} · {room.building.name}
-              </option>
-            ))}
-          </select>
+          <MenuSelect
+            value={values.room_id}
+            options={data.rooms.map((room) => ({ value: room.id, label: `Ауд. ${room.number} · ${room.building.name}` }))}
+            placeholder="Выберите аудиторию"
+            markSelected={false}
+            onChange={(value) => change('room_id')({ target: { value } })}
+          />
         </FormField>
         <FormField label="Учебный период" error={errors.period_id}>
-          <select value={values.period_id} onChange={change('period_id')} className={inputClass}>
-            <option value="">Выберите период</option>
-            {data.periods.map((period) => (
-              <option key={period.id} value={period.id}>
-                {periodTime(period)}
-              </option>
-            ))}
-          </select>
+          <MenuSelect
+            value={values.period_id}
+            options={data.periods.map((period) => ({
+              value: period.id,
+              label: periodTime(period),
+              note: period.id === values.period_id ? 'Выбрано' : undefined,
+            }))}
+            placeholder="Выберите период"
+            onChange={(value) => change('period_id')({ target: { value } })}
+          />
         </FormField>
         <FormField label="Дата занятия" error={errors.date}>
           <input type="date" value={values.date} onChange={change('date')} className={inputClass} />

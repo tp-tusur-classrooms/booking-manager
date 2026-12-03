@@ -66,13 +66,37 @@ function SectionTabs({ active, onSelect }: { active: BookingSection; onSelect: (
   );
 }
 
-function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (booking: Booking) => void }) {
+type CancelHandler = (booking: Booking) => void;
+
+function BookingActions({ booking, onCancel }: { booking: Booking; onCancel: CancelHandler }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Link
+        to={`/bookings/${encodeURIComponent(booking.id)}/edit`}
+        aria-label={`Изменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
+        className={`${secondaryButton} px-[18px]`}
+      >
+        Изменить
+      </Link>
+      <button
+        type="button"
+        onClick={() => onCancel(booking)}
+        aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
+        className={tertiaryButton}
+      >
+        Отменить
+      </button>
+    </div>
+  );
+}
+
+function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: CancelHandler }) {
   const badge = badges[booking.section];
 
   return (
     <tr className="align-middle">
       <th scope="row" className="py-6 pr-4 text-left font-normal">
-        <span className="block">Ауд. {booking.room.number}</span>
+        <span className="block break-words">Ауд. {booking.room.number}</span>
         <span className="mt-1 block truncate text-xs leading-[18px] text-muted">{booking.room.building.name}</span>
       </th>
       <td className="py-6 pr-6 break-words">{booking.title}</td>
@@ -83,23 +107,7 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
       </td>
       <td className="py-4">
         {booking.section === 'upcoming' ? (
-          <div className="flex items-center gap-3">
-            <Link
-              to={`/bookings/${encodeURIComponent(booking.id)}/edit`}
-              aria-label={`Изменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
-              className={`${secondaryButton} px-[18px]`}
-            >
-              Изменить
-            </Link>
-            <button
-              type="button"
-              onClick={() => onCancel(booking)}
-              aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
-              className={tertiaryButton}
-            >
-              Отменить
-            </button>
-          </div>
+          <BookingActions booking={booking} onCancel={onCancel} />
         ) : (
           <span aria-label="Действия недоступны" className="text-muted">
             —
@@ -110,10 +118,36 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (bookin
   );
 }
 
-function BookingTable({ bookings, onCancel }: { bookings: Booking[]; onCancel: (booking: Booking) => void }) {
+function BookingCard({ booking, onCancel }: { booking: Booking; onCancel: CancelHandler }) {
+  const badge = badges[booking.section];
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[940px] table-fixed text-left text-sm leading-[22px]">
+    <li className="flex flex-col gap-4 py-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-sm leading-[22px] break-words">{booking.title}</p>
+          <p className="text-xs leading-[18px] break-words text-muted">
+            Ауд. {booking.room.number} · {booking.room.building.name}
+          </p>
+          <p className="text-xs leading-[18px] text-muted">{when(booking)}</p>
+        </div>
+        <Badge tone={badge.tone}>{badge.label}</Badge>
+      </div>
+      {booking.section === 'upcoming' && <BookingActions booking={booking} onCancel={onCancel} />}
+    </li>
+  );
+}
+
+function BookingTable({ bookings, onCancel }: { bookings: Booking[]; onCancel: CancelHandler }) {
+  return (
+    <>
+      <ul aria-label="Бронирования" className="divide-y divide-line xl:hidden">
+        {bookings.map((booking) => (
+          <BookingCard key={booking.id} booking={booking} onCancel={onCancel} />
+        ))}
+      </ul>
+      <div className="hidden xl:block">
+      <table className="w-full table-fixed text-left text-sm leading-[22px]">
         <thead className="border-b border-line text-xs leading-[18px] text-muted">
           <tr>
             {columns.map((column) => (
@@ -129,7 +163,8 @@ function BookingTable({ bookings, onCancel }: { bookings: Booking[]; onCancel: (
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
