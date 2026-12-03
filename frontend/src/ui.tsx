@@ -56,6 +56,7 @@ interface MenuSelectProps {
   onChange: (value: string) => void;
   markSelected?: boolean;
   id?: string;
+  'aria-label'?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
 }
@@ -237,6 +238,31 @@ export function Notice({ title, text }: { title: string; text: string }) {
       <p className="text-sm leading-5 text-ink">{title}</p>
       <p className="text-xs leading-[18px] text-muted">{text}</p>
     </div>
+  );
+}
+
+interface PaginationProps {
+  page: number;
+  total: number;
+  pageSize: number;
+  onPage: (page: number) => void;
+}
+
+export function Pagination({ page, total, pageSize, onPage }: PaginationProps) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  if (pages <= 1) return null;
+  return (
+    <nav aria-label="Страницы" className="mt-8 flex flex-wrap items-center justify-center gap-4">
+      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={secondaryButton}>
+        Назад
+      </button>
+      <p className="text-sm leading-5 text-muted">
+        Страница {Math.min(page, pages)} из {pages}
+      </p>
+      <button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className={secondaryButton}>
+        Дальше
+      </button>
+    </nav>
   );
 }
 
