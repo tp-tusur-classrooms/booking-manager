@@ -1,6 +1,8 @@
 from dependency_injector import containers, providers
 from dependency_injector.providers import Object
 
+from src.domain.bookings.repositories import BookingRepository
+from src.domain.bookings.services import BookingService
 from src.domain.common import models
 from src.domain.file.repositories import FileMetadataRepository, FileRepository
 from src.domain.file.services import ImageFileService
@@ -74,8 +76,18 @@ class Container(containers.DeclarativeContainer):
 
     # СЛОЙ 3: Сервисы домена
     schedule_repository = providers.Factory(ScheduleRepository, session=session)
+    booking_repository = providers.Factory(BookingRepository, session=session)
     schedule_service = providers.Factory(
-        ScheduleService, uow=uow, repository=schedule_repository
+        ScheduleService,
+        uow=uow,
+        repository=schedule_repository,
+        bookings=booking_repository,
+    )
+    booking_service = providers.Factory(
+        BookingService,
+        uow=uow,
+        repository=booking_repository,
+        schedule=schedule_repository,
     )
 
     room_repository = providers.Factory(RoomRepository, session=session)
@@ -126,5 +138,6 @@ async def setup_container(config: ModulesConfig, creds: ModulesCreds) -> None:
             "src.api.v1.common",
             "src.api.v1.rooms",
             "src.api.v1.schedule",
+            "src.api.v1.bookings",
         ]
     )

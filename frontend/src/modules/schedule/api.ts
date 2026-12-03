@@ -38,7 +38,7 @@ export interface LessonWrite {
 export interface ClassroomCalendar {
   room: RoomSummary;
   lessons: Lesson[];
-  bookings?: { id: string; period: Period; title?: string }[];
+  bookings: { id: string; period: Period; title: string }[];
 }
 
 export interface DaySchedule {

@@ -1,18 +1,14 @@
 import { isAxiosError } from 'axios';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { api, type ApiError } from '../api';
+import type { ApiError } from '../api';
 import { FormField, inputClass, primaryButton, secondaryButton } from '../ui';
 import type { Classroom } from './classrooms/api';
 import { useRequest } from './classrooms/use-request';
-import { periodTime, type Period } from './schedule/api';
+import { periodTime } from './schedule/api';
 import { formatDate, isDate, today } from './schedule/dates';
 
-type Slot = {
-  period: Period;
-  status: 'free' | 'lesson' | 'booking' | 'past';
-  lesson?: { subject: string } | null;
-};
+import { bookingsApi } from './bookings/api';
 
 const labels = {
   free: 'Свободно',
@@ -20,8 +16,6 @@ const labels = {
   booking: 'Забронировано',
   past: 'Прошедшее время',
 };
-
-const bookingEnabled = import.meta.env.VITE_ROOM_BOOKINGS === 'true';
 
 export function RoomBooking({ room }: { room: Classroom }) {
   const [date, setDate] = useState(today);
@@ -31,20 +25,14 @@ export function RoomBooking({ room }: { room: Classroom }) {
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState(false);
   const sending = useRef(false);
-  const load = useCallback(async (signal: AbortSignal) => {
-    const { data } = await api.get<{ date: string; periods: Slot[] }>(`/rooms/${encodeURIComponent(room.id)}/availability`, {
-      params: { date }, signal,
-    });
-    if (data?.date !== date || !Array.isArray(data.periods)) throw new Error('Некорректная доступность аудитории');
-    return data;
-  }, [date, room.id]);
+  const load = useCallback((signal: AbortSignal) => bookingsApi.availability(room.id, date, signal), [date, room.id]);
   const { result, retry } = useRequest(load);
   const slots = result.status === 'ready' && result.data.date === date ? result.data.periods : [];
   const selected = slots.find((slot) => slot.period.id === period && slot.status === 'free');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!bookingEnabled || !selected || sending.current) return;
+    if (!selected || sending.current) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const title = String(data.get('title') ?? '').trim();
@@ -59,7 +47,7 @@ export function RoomBooking({ room }: { room: Classroom }) {
     setPending(true);
     setMessage('');
     try {
-      await api.post('/bookings', {
+      await bookingsApi.create({
         room_id: room.id, date, period_id: selected.period.id, title, participants, comment: comment || null,
       });
       form.reset();
@@ -112,7 +100,7 @@ export function RoomBooking({ room }: { room: Classroom }) {
       {result.status === 'ready' && slots.length === 0 && <p className="mt-5 text-sm text-muted">На эту дату нет учебных периодов.</p>}
       <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Учебные периоды">
         {slots.map((slot) => (
-          <button key={slot.period.id} type="button" disabled={!bookingEnabled || pending || slot.status !== 'free'}
+          <button key={slot.period.id} type="button" disabled={pending || slot.status !== 'free'}
             aria-pressed={selected?.period.id === slot.period.id}
             onClick={() => { setPeriod(slot.period.id); setCreated(false); setMessage(''); }}
             className={`min-h-20 rounded-xl border p-3 text-left text-sm aria-pressed:border-accent aria-pressed:bg-accent-soft ${slot.status === 'free' ? 'border-line enabled:cursor-pointer enabled:hover:border-accent' : 'border-line bg-page'}`}>
@@ -122,7 +110,7 @@ export function RoomBooking({ room }: { room: Classroom }) {
           </button>
         ))}
       </div>
-      {!editing && bookingEnabled && <button type="button" disabled={!selected} onClick={() => setEditing(true)}
+      {!editing && <button type="button" disabled={!selected} onClick={() => setEditing(true)}
         className={`${primaryButton} mt-5`}>Перейти к бронированию</button>}
       {editing && (
         <form noValidate onSubmit={(event) => void submit(event)} aria-busy={pending} className="mt-6 border-t border-line pt-6">
@@ -130,9 +118,9 @@ export function RoomBooking({ room }: { room: Classroom }) {
           <p className="mt-2 text-sm text-muted">Ауд. {room.number} · {formatDate(date)} · {selected ? periodTime(selected.period) : 'выберите свободный период'}</p>
           {message && <p role="alert" className="mt-4 text-sm text-danger">{message}</p>}
           <fieldset disabled={pending} className="mt-5 grid max-w-[640px] gap-4">
-            <FormField label="Название занятия"><input name="title" className={inputClass} required /></FormField>
+            <FormField label="Название занятия"><input name="title" maxLength={200} className={inputClass} required /></FormField>
             <FormField label="Число участников"><input name="participants" type="number" min={1} max={room.capacity} step={1} className={inputClass} required /></FormField>
-            <FormField label="Комментарий"><textarea name="comment" rows={3} className={`${inputClass} h-auto py-3`} /></FormField>
+            <FormField label="Комментарий"><textarea name="comment" maxLength={1000} rows={3} className={`${inputClass} h-auto py-3`} /></FormField>
             <div className="flex flex-wrap gap-3">
               <button type="submit" disabled={!selected || pending} className={primaryButton}>{pending ? 'Сохраняем…' : 'Забронировать'}</button>
               <button type="button" onClick={() => { setEditing(false); setMessage(''); }} className={secondaryButton}>Отмена</button>

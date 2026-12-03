@@ -6,6 +6,7 @@ import { homeByRole, useSession, type Role } from './session';
 const navByRole: Record<Role, { to: string; label: string }[]> = {
   user: [
     { to: '/rooms', label: 'Найти аудиторию' },
+    { to: '/bookings', label: 'Мои бронирования' },
     { to: '/schedule', label: 'Расписание' },
   ],
   admin: [
@@ -64,21 +65,24 @@ function Header() {
 
   return (
     <header className="border-b border-nav-line bg-white">
-      <div className="mx-auto flex h-[87px] w-full max-w-[1440px] items-stretch px-6 lg:px-16">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-stretch px-6 lg:h-[87px] lg:flex-nowrap lg:px-16">
         <Link
           to={homeByRole[user.role]}
-          className="flex shrink-0 items-center gap-2.5 rounded-[10px] outline-accent focus-visible:outline-2 lg:w-[354px]"
+          className="flex h-[72px] shrink-0 items-center gap-2.5 rounded-[10px] outline-accent focus-visible:outline-2 lg:mr-12 lg:h-auto xl:mr-0 xl:w-[354px]"
         >
           <img src={logo} alt="" width={32} height={40} />
-          <span className="hidden text-xl font-bold text-black sm:inline">Аудитории</span>
+          <span className="text-xl font-bold text-black">Аудитории</span>
         </Link>
-        <nav aria-label="Основная навигация" className="ml-4 flex gap-5 sm:ml-6 sm:gap-10 lg:ml-0 lg:gap-16">
+        <nav
+          aria-label="Основная навигация"
+          className="order-last -mx-6 flex h-12 w-[calc(100%+48px)] gap-8 overflow-x-auto border-t border-nav-line px-6 sm:gap-10 lg:order-none lg:mx-0 lg:h-auto lg:w-auto lg:gap-10 lg:overflow-visible xl:gap-16 lg:border-0 lg:px-0"
+        >
           {navByRole[user.role].map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === '/'}
-              className="relative flex items-center text-sm text-black outline-accent focus-visible:outline-2 aria-[current=page]:font-bold"
+              className="relative flex shrink-0 items-center text-sm whitespace-nowrap text-black outline-accent focus-visible:outline-2 focus-visible:-outline-offset-2 aria-[current=page]:font-bold"
             >
               {({ isActive }) => (
                 <>
@@ -89,7 +93,7 @@ function Header() {
             </NavLink>
           ))}
         </nav>
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex h-[72px] items-center lg:h-auto">
           {user.role === 'admin' && (
             <span className="mr-4 hidden border-r border-nav-line pr-4 sm:block">
               <img src={bell} alt="Уведомления" />

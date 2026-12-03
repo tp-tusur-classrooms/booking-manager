@@ -11,6 +11,8 @@ from src.domain.schedule.schemas import (
     LessonConflictError,
     LessonList,
     LessonWrite,
+    RoomAvailability,
+    SlotConflictError,
     TeachingPeriodList,
 )
 from src.domain.schedule.services import ScheduleService
@@ -46,6 +48,21 @@ async def get_schedule(
 
 
 @router.get(
+    "/rooms/{room_id}/availability",
+    operation_id="getRoomAvailability",
+    responses={status: {"model": APIException} for status in (400, 404)},
+)
+@inject
+async def get_room_availability(
+    room_id: uuid.UUID,
+    date: CalendarDate,
+    service: ScheduleService = Depends(Provide[Container.schedule_service]),
+) -> RoomAvailability:
+    """Занятость опубликованной аудитории по учебным периодам на дату."""
+    return await service.availability(room_id, date)
+
+
+@router.get(
     "/lessons", operation_id="listLessons", responses={400: {"model": APIException}}
 )
 @inject
@@ -77,7 +94,7 @@ async def get_lesson(
     responses={
         400: {"model": APIException},
         403: {"model": APIException},
-        409: {"model": LessonConflictError},
+        409: {"model": LessonConflictError | SlotConflictError},
     },
 )
 @inject
@@ -94,7 +111,7 @@ async def create_lesson(
     dependencies=[Security(require_admin)],
     responses={
         **{status: {"model": APIException} for status in (400, 403, 404)},
-        409: {"model": LessonConflictError},
+        409: {"model": LessonConflictError | SlotConflictError},
     },
 )
 @inject

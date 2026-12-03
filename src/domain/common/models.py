@@ -90,8 +90,9 @@ class Room(Base, AuditMixin):
 
     number: Mapped[str] = mapped_column(sa.String(20))
     building_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("building.id"))
-    floor: Mapped[int]
-    capacity: Mapped[int]
+    floor: Mapped[int | None]
+    capacity: Mapped[int | None]
+    status: Mapped[str] = mapped_column(sa.String(16), server_default="draft")
     description: Mapped[str | None] = mapped_column(sa.String(1000))
     photo_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("file.id"))
 
@@ -113,6 +114,11 @@ class Room(Base, AuditMixin):
         ),
         sa.CheckConstraint("capacity BETWEEN 1 AND 1000", name="ck_room_capacity"),
         sa.CheckConstraint("floor BETWEEN -5 AND 50", name="ck_room_floor"),
+        sa.CheckConstraint("status IN ('draft', 'published')", name="ck_room_status"),
+        sa.CheckConstraint(
+            "status <> 'published' OR (floor IS NOT NULL AND capacity IS NOT NULL)",
+            name="ck_room_publication_fields",
+        ),
     )
 
 
@@ -141,6 +147,7 @@ class ScheduledLesson(Base, AuditMixin):
     room_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("room.id", name="fk_scheduled_lesson_room")
     )
+
     period_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("teaching_period_template.id", name="fk_scheduled_lesson_period")
     )
@@ -162,10 +169,59 @@ class ScheduledLesson(Base, AuditMixin):
             "subject = btrim(subject) AND length(subject) > 0",
             name="ck_scheduled_lesson_subject",
         ),
-        ExcludeConstraint(
-            (room_id, "="),
-            (sa.func.tstzrange(starts_at, ends_at, sa.literal_column("'[)'")), "&&"),
-            name="ex_scheduled_lesson_overlap",
-            using="gist",
-        ),
     )
+
+
+class Booking(Base, AuditMixin):
+    __tablename__ = "booking"
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id"))
+    room_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("room.id"))
+    period_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("teaching_period_template.id")
+    )
+    date: Mapped[dt.date] = mapped_column(sa.Date())
+    starts_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    title: Mapped[str] = mapped_column(sa.String(200))
+    participants: Mapped[int]
+    comment: Mapped[str | None] = mapped_column(sa.String(1000))
+    status: Mapped[str] = mapped_column(sa.String(16), server_default="active")
+
+    period: Mapped[TeachingPeriodTemplate] = relationship(lazy="raise")
+
+    __table_args__ = (
+        sa.Index("ix_booking_date", "date"),
+        sa.Index("ix_booking_period", "period_id"),
+        sa.Index(
+            "ix_booking_room_active_start",
+            room_id,
+            starts_at,
+            postgresql_where=sa.text("status = 'active'"),
+        ),
+        sa.CheckConstraint(
+            "status IN ('active', 'cancelled')", name="ck_booking_status"
+        ),
+        sa.CheckConstraint(
+            "participants BETWEEN 1 AND 1000", name="ck_booking_participants"
+        ),
+        sa.CheckConstraint("starts_at < ends_at", name="ck_booking_times"),
+    )
+
+
+# Обновляется триггерами при изменении занятий и активных броней.
+room_occupancy = sa.Table(
+    "room_occupancy",
+    Base.metadata,
+    sa.Column("kind", sa.String(16), primary_key=True),
+    sa.Column("source_id", UUID(as_uuid=True), primary_key=True),
+    sa.Column("room_id", sa.ForeignKey("room.id"), nullable=False),
+    sa.Column("starts_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("ends_at", sa.DateTime(timezone=True), nullable=False),
+    ExcludeConstraint(
+        ("room_id", "="),
+        (sa.text("tstzrange(starts_at, ends_at, '[)')"), "&&"),
+        name="ex_room_occupancy_overlap",
+        using="gist",
+    ),
+)

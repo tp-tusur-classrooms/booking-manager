@@ -14,6 +14,7 @@ from src.domain.rooms.schemas import (
     Room,
     RoomCreate,
     RoomList,
+    RoomUpdate,
 )
 from src.low.database import UnitOfWork
 from src.low.exceptions import FieldError, UserException
@@ -49,8 +50,19 @@ class RoomService:
             equipment=[Reference.model_validate(item) for item in room.equipment],
             description=room.description,
             photo_url=photo_url,
-            status="published",
+            status=room.status,
         )
+
+    @staticmethod
+    def _validate_publication(room: models.Room) -> None:
+        # Номер и корпус проверяются при каждом сохранении и обязательны в БД.
+        errors = [
+            FieldError(field=field, message="Поле обязательно для публикации")
+            for field in ("floor", "capacity")
+            if getattr(room, field) is None
+        ]
+        if errors:
+            raise UserException("Проверьте заполнение полей", errors=errors)
 
     async def buildings(self) -> ReferenceList:
         return ReferenceList(
@@ -68,31 +80,64 @@ class RoomService:
             ]
         )
 
-    async def list(self) -> RoomList:
+    async def list(self, *, include_drafts: bool) -> RoomList:
         return RoomList(
-            items=[self._to_business(room) for room in await self.repository.list()]
+            items=[
+                self._to_business(room)
+                for room in await self.repository.list(include_drafts=include_drafts)
+            ]
         )
 
-    async def get(self, room_id: uuid.UUID) -> Room:
-        return self._to_business(await self.repository.get(room_id))
+    async def get(self, room_id: uuid.UUID, *, include_drafts: bool) -> Room:
+        return self._to_business(
+            await self.repository.get(room_id, include_drafts=include_drafts)
+        )
 
-    async def create(self, data: RoomCreate) -> Room:
+    async def save(
+        self, data: RoomCreate | RoomUpdate, room_id: uuid.UUID | None = None
+    ) -> Room:
         try:
             async with self.uow:
-                return self._to_business(await self.repository.create(data))
+                room = (
+                    await self.repository.get(room_id, include_drafts=True, lock=True)
+                    if room_id is not None
+                    else models.Room(status="draft", equipment=[], photo=None)
+                )
+                await self.repository.apply(room, data)
+                if room.status == "published":
+                    self._validate_publication(room)
+                self.repository.session.add(room)
+                await self.uow.flush()
+                return self._to_business(room)
         except IntegrityError as exc:
-            # Проверка в БД также защищает от двух одновременных POST.
             constraint = getattr(exc.orig.__cause__, "constraint_name", None)
-            if constraint != "uq_room_building_number":
-                raise
-            raise UserException(
-                "Аудитория с таким номером уже есть в этом корпусе",
-                status_code=409,
-                code="room_number_taken",
-                errors=[
-                    FieldError(field="number", message="Номер уже занят в этом корпусе")
-                ],
-            ) from exc
+            if constraint == "uq_room_building_number":
+                raise UserException(
+                    "Аудитория с таким номером уже есть в этом корпусе",
+                    status_code=409,
+                    code="room_number_taken",
+                    errors=[
+                        FieldError(
+                            field="number", message="Номер уже занят в этом корпусе"
+                        )
+                    ],
+                ) from exc
+            if constraint == "ck_room_booking_capacity":
+                message = "Вместимость меньше числа участников будущей брони"
+                raise UserException(
+                    message,
+                    status_code=409,
+                    code="room_capacity_conflict",
+                    errors=[FieldError(field="capacity", message=message)],
+                ) from exc
+            raise
+
+    async def publish(self, room_id: uuid.UUID) -> Room:
+        async with self.uow:
+            room = await self.repository.get(room_id, include_drafts=True, lock=True)
+            self._validate_publication(room)
+            room.status = "published"
+            return self._to_business(room)
 
     async def _remove_file(self, filename: str) -> None:
         try:
@@ -107,7 +152,9 @@ class RoomService:
         previous = None
         try:
             async with self.uow:
-                room = await self.repository.get(room_id, lock=True)
+                room = await self.repository.get(
+                    room_id, include_drafts=True, lock=True
+                )
                 content, extension = await prepare_photo(file)
                 stored_name = f"{uuid.uuid4().hex}{extension}"
                 await self.files.save("rooms", stored_name, content)

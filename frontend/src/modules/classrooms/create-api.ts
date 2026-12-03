@@ -5,8 +5,8 @@ import { type Classroom, type Reference } from './api';
 export type ClassroomInput = {
   number: string;
   building_id: string;
-  floor: number;
-  capacity: number;
+  floor: number | null;
+  capacity: number | null;
   equipment_ids: string[];
   description: string | null;
 };
@@ -35,20 +35,18 @@ export async function uploadClassroomPhoto(id: string, photo: File) {
   await api.put(`/rooms/${encodeURIComponent(id)}/photo`, body, { timeout: 30000 });
 }
 
+export async function publishClassroom(id: string) {
+  const { data } = await api.post<Classroom>(`/rooms/${encodeURIComponent(id)}/publish`);
+  if (data?.status !== 'published') throw new Error('Публикация не подтверждена сервером');
+}
+
 export function validationDetails(error: unknown) {
   if (!isAxiosError<{ errors?: { field: string; message: string }[] }>(error)) return [];
   const issues = error.response?.data?.errors;
   return Array.isArray(issues) ? issues : [];
 }
 
-export const roomDraftsEnabled = import.meta.env.VITE_ROOM_DRAFTS === 'true';
-
 export async function updateClassroom(id: string, input: ClassroomInput) {
   const { data } = await api.patch<Classroom>(`/rooms/${encodeURIComponent(id)}`, input);
   return data;
-}
-
-export async function publishClassroom(id: string) {
-  const { data } = await api.post<Classroom>(`/rooms/${encodeURIComponent(id)}/publish`);
-  if (data?.status !== 'published') throw new Error('Публикация не подтверждена сервером');
 }

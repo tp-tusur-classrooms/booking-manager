@@ -85,11 +85,42 @@ class LessonList(BaseModel):
     items: list[Lesson]
 
 
-class ClassroomCalendar(BaseModel):
-    """Строка календаря; новые виды занятости можно добавить отдельными полями."""
+class LessonBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
+    id: uuid.UUID
+    subject: str
+    group: str | None
+    teacher: str | None
+
+
+AvailabilityStatus = Literal["free", "lesson", "booking", "past"]
+
+
+class PeriodAvailability(BaseModel):
+    period: TeachingPeriod
+    status: AvailabilityStatus
+    lesson: LessonBrief | None
+
+
+class RoomAvailability(BaseModel):
+    room_id: uuid.UUID
+    date: date
+    periods: list[PeriodAvailability]
+
+
+class BookingCalendarEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    period: TeachingPeriod
+    title: str
+
+
+class ClassroomCalendar(BaseModel):
     room: RoomSummary
     lessons: list[Lesson]
+    bookings: list[BookingCalendarEntry]
 
 
 class DaySchedule(BaseModel):
@@ -102,4 +133,9 @@ class DaySchedule(BaseModel):
 
 
 class LessonConflictError(APIException):
-    conflicts: list[Lesson] = Field(default_factory=list)
+    code: Literal["lesson_conflict"]
+    conflicts: list[Lesson] = Field(min_length=1)
+
+
+class SlotConflictError(APIException):
+    code: Literal["slot_conflict"]
