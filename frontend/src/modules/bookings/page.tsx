@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { primaryButton, secondaryButton, StatePanel } from '../../ui';
+import { ConfirmDialog, Notice, primaryButton, secondaryButton, StatePanel } from '../../ui';
+import { requestStatus } from '../classrooms/api';
 import { useRequest } from '../classrooms/use-request';
 import { periodTime } from '../schedule/api';
 import { formatDay } from '../schedule/dates';
@@ -25,20 +26,28 @@ const empty: Record<BookingSection, { title: string; text: string }> = {
 };
 
 const columns = [
-  { label: 'Аудитория', width: 'w-[16%]' },
-  { label: 'Занятие', width: 'w-[32%]' },
-  { label: 'Дата', width: 'w-[20%]' },
-  { label: 'Время', width: 'w-[16%]' },
-  { label: 'Статус', width: 'w-[16%]' },
+  { label: 'Аудитория', width: 'w-[14%]' },
+  { label: 'Занятие', width: 'w-[26%]' },
+  { label: 'Дата', width: 'w-[16%]' },
+  { label: 'Время', width: 'w-[13%]' },
+  { label: 'Статус', width: 'w-[13%]' },
+  { label: 'Действия', width: 'w-[18%]' },
 ];
 
 const panel = 'rounded-2xl border border-line bg-white';
+
+const textButton =
+  'inline-flex h-11 cursor-pointer items-center rounded-[10px] px-3 text-sm leading-5 text-ink outline-accent hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function readSection(value: string | null): BookingSection {
   return sections.some((section) => section.id === value) ? (value as BookingSection) : 'upcoming';
 }
 
-function SectionTabs({ active }: { active: BookingSection }) {
+function when(booking: Booking) {
+  return `${formatDay(booking.date)} · ${periodTime(booking.period)}`;
+}
+
+function SectionTabs({ active, onSelect }: { active: BookingSection; onSelect: () => void }) {
   return (
     <nav aria-label="Разделы бронирований" className="mt-8 -mx-6 overflow-x-auto px-6 lg:mx-0 lg:px-0">
       <ul className="flex w-max gap-2">
@@ -46,6 +55,7 @@ function SectionTabs({ active }: { active: BookingSection }) {
           <li key={section.id}>
             <Link
               to={`?section=${section.id}`}
+              onClick={onSelect}
               aria-current={section.id === active ? 'page' : undefined}
               className="inline-flex h-11 min-w-32 items-center justify-center rounded-[10px] border border-transparent px-5 text-sm leading-5 text-ink outline-accent hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-offset-2 aria-[current=page]:border-line aria-[current=page]:bg-white sm:min-w-40"
             >
@@ -58,7 +68,7 @@ function SectionTabs({ active }: { active: BookingSection }) {
   );
 }
 
-function BookingRow({ booking }: { booking: Booking }) {
+function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: (booking: Booking) => void }) {
   const badge = badges[booking.section];
 
   return (
@@ -75,14 +85,30 @@ function BookingRow({ booking }: { booking: Booking }) {
           {badge.label}
         </span>
       </td>
+      <td className="py-4">
+        {booking.section === 'upcoming' ? (
+          <button
+            type="button"
+            onClick={() => onCancel(booking)}
+            aria-label={`Отменить бронь: ауд. ${booking.room.number}, ${when(booking)}`}
+            className={`${textButton} -ml-3`}
+          >
+            Отменить
+          </button>
+        ) : (
+          <span aria-label="Действия недоступны" className="text-muted">
+            —
+          </span>
+        )}
+      </td>
     </tr>
   );
 }
 
-function BookingTable({ bookings }: { bookings: Booking[] }) {
+function BookingTable({ bookings, onCancel }: { bookings: Booking[]; onCancel: (booking: Booking) => void }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] table-fixed text-left text-sm leading-[22px]">
+      <table className="w-full min-w-[860px] table-fixed text-left text-sm leading-[22px]">
         <thead className="border-b border-line text-xs leading-[18px] text-muted">
           <tr>
             {columns.map((column) => (
@@ -94,7 +120,7 @@ function BookingTable({ bookings }: { bookings: Booking[] }) {
         </thead>
         <tbody className="divide-y divide-line">
           {bookings.map((booking) => (
-            <BookingRow key={booking.id} booking={booking} />
+            <BookingRow key={booking.id} booking={booking} onCancel={onCancel} />
           ))}
         </tbody>
       </table>
@@ -122,18 +148,110 @@ function TableSkeleton() {
   );
 }
 
-function SectionList({ section }: { section: BookingSection }) {
+function cancelError(error: unknown) {
+  const status = requestStatus(error);
+  if (status === 409) return 'Время брони уже наступило, отменить её нельзя.';
+  if (status === 404) return 'Бронь не найдена. Обновите список.';
+  return 'Не удалось отменить бронь. Проверьте подключение и повторите попытку.';
+}
+
+function CancelDialog({
+  booking,
+  onClose,
+  onCancelled,
+}: {
+  booking: Booking | null;
+  onClose: (changed: boolean) => void;
+  onCancelled: (booking: Booking) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ text: string; changed: boolean } | null>(null);
+
+  function close() {
+    const changed = error?.changed ?? false;
+    setError(null);
+    onClose(changed);
+  }
+
+  async function confirm() {
+    if (!booking) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await bookingsApi.cancel(booking.id);
+      onCancelled(booking);
+    } catch (reason) {
+      const status = requestStatus(reason);
+      setError({ text: cancelError(reason), changed: status === 409 || status === 404 });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      open={booking !== null}
+      title="Отменить бронирование?"
+      cancelLabel="Оставить бронь"
+      confirmLabel={busy ? 'Отменяем…' : 'Отменить бронь'}
+      busy={busy}
+      onCancel={close}
+      onConfirm={() => void confirm()}
+    >
+      {booking && (
+        <div className="flex flex-col">
+          <p className="text-sm leading-[22px]">
+            Аудитория {booking.room.number} · {booking.room.building.name}
+          </p>
+          <p className="mt-3 text-sm leading-[22px] text-muted">{when(booking)}</p>
+          <p className="mt-3 text-sm leading-[22px] break-words">{booking.title}</p>
+          <p className="mt-6 border-t border-line pt-6 text-sm leading-[22px] text-muted">
+            После отмены время станет доступно другим пользователям. Бронь сохранится в истории.
+          </p>
+          {error && (
+            <div className="mt-5">
+              <Notice title="Бронь не отменена" text={error.text} />
+            </div>
+          )}
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+function SectionList({ section, onCancelled }: { section: BookingSection; onCancelled: (booking: Booking) => void }) {
   const load = useCallback((signal: AbortSignal) => bookingsApi.list(section, 1, signal), [section]);
   const { result, retry } = useRequest(load);
   const [more, setMore] = useState<{ items: Booking[]; page: number }>({ items: [], page: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
+  const [cancelling, setCancelling] = useState<Booking | null>(null);
+
+  function reload() {
+    setMore({ items: [], page: 1 });
+    setMoreFailed(false);
+    retry();
+  }
+
+  const dialog = (
+    <CancelDialog
+      booking={cancelling}
+      onClose={(changed) => {
+        setCancelling(null);
+        if (changed) reload();
+      }}
+      onCancelled={(booking) => {
+        setCancelling(null);
+        onCancelled(booking);
+      }}
+    />
+  );
 
   if (result.status === 'loading') return <TableSkeleton />;
   if (result.status === 'error') {
     return (
       <StatePanel alert title="Не удалось загрузить бронирования" text="Проверьте подключение к интернету и повторите попытку.">
-        <button type="button" onClick={retry} className={primaryButton}>
+        <button type="button" onClick={reload} className={primaryButton}>
           Повторить
         </button>
       </StatePanel>
@@ -173,7 +291,7 @@ function SectionList({ section }: { section: BookingSection }) {
 
   return (
     <section aria-label={sections.find((item) => item.id === section)?.label} className={`${panel} px-6 pt-1 pb-2`}>
-      <BookingTable bookings={bookings} />
+      <BookingTable bookings={bookings} onCancel={setCancelling} />
       {hasMore && (
         <div className="flex flex-col items-center gap-3 border-t border-line py-6">
           <p className="text-xs leading-[18px] text-muted">
@@ -189,13 +307,32 @@ function SectionList({ section }: { section: BookingSection }) {
           </button>
         </div>
       )}
+      {dialog}
     </section>
   );
 }
 
+function SuccessNotice({ title, text }: { title: string; text: string }) {
+  return (
+    <div role="status" className="mt-8 flex flex-col gap-1 rounded-xl border border-[#cfe6da] bg-[#e7f3ed] px-4 py-3.5">
+      <p className="text-sm leading-5 text-ink">{title}</p>
+      <p className="text-xs leading-[18px] text-muted">{text}</p>
+    </div>
+  );
+}
+
 export function BookingsPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const section = readSection(params.get('section'));
+  const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
+
+  function cancelled(booking: Booking) {
+    setNotice({
+      title: 'Бронь отменена',
+      text: `Аудитория ${booking.room.number} · ${when(booking)} снова доступна.`,
+    });
+    setParams({ section: 'cancelled' });
+  }
 
   return (
     <>
@@ -208,9 +345,10 @@ export function BookingsPage() {
           Найти аудиторию
         </Link>
       </div>
-      <SectionTabs active={section} />
+      {notice && <SuccessNotice title={notice.title} text={notice.text} />}
+      <SectionTabs active={section} onSelect={() => setNotice(null)} />
       <div className="mt-8">
-        <SectionList key={section} section={section} />
+        <SectionList key={section} section={section} onCancelled={cancelled} />
       </div>
     </>
   );
