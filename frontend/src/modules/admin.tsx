@@ -1,22 +1,85 @@
-import { primaryButton } from '../ui';
-import { ClassroomList } from './classrooms/admin-list';
-import { useCallback, type ReactNode } from 'react';
+import { useCallback } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router';
-import { classroomsApi, requestStatus } from './classrooms/api';
-import { useRequest } from './classrooms/use-request';
+import { Badge, primaryButton, StatePanel } from '../ui';
+import { ClassroomList } from './classrooms/admin-list';
+import { classroomsApi, requestStatus, type Classroom } from './classrooms/api';
 import { ClassroomCreate } from './classrooms/create';
+import { equipmentText, RoomPhoto, roomPlace, roomStatus, seats } from './classrooms/room-view';
+import { useRequest } from './classrooms/use-request';
 import { UserCreate } from './user-create';
 
-const panel = 'rounded-2xl border border-[#e4e4ea] bg-white p-6';
+const backLink =
+  'inline-flex rounded text-sm leading-5 text-accent outline-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2';
 
-function RequestFailure({ children, retry }: { children: ReactNode; retry: () => void }) {
+function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
+  const status = requestStatus(error);
+  if (status === 404 || status === 400) {
+    return (
+      <StatePanel title="Аудитория не найдена" text="Возможно, ссылка устарела. Найдите аудиторию в списке.">
+        <Link to="/admin" className={primaryButton}>
+          К списку аудиторий
+        </Link>
+      </StatePanel>
+    );
+  }
   return (
-    <div role="alert">
-      <p>{children}</p>
-      <button type="button" onClick={retry} className="mt-3 cursor-pointer font-medium text-[#6952b3] underline">
-        Повторить запрос
+    <StatePanel alert title="Не удалось загрузить аудиторию" text="Проверьте подключение к интернету и повторите попытку.">
+      <button type="button" onClick={retry} className={primaryButton}>
+        Повторить
       </button>
+    </StatePanel>
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <div role="status" className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,760fr)_minmax(0,520fr)]">
+      <span className="sr-only">Загружаем аудиторию</span>
+      <div aria-hidden="true" className="aspect-[19/8] rounded-2xl bg-illustration motion-safe:animate-pulse" />
+      <div aria-hidden="true" className="h-80 rounded-2xl border border-line bg-white motion-safe:animate-pulse" />
     </div>
+  );
+}
+
+function Details({ room }: { room: Classroom }) {
+  const status = roomStatus[room.status];
+  const facts = [
+    { label: 'Расположение', value: typeof room.floor === 'number' ? roomPlace(room) : `${room.building.name} · этаж не указан` },
+    { label: 'Вместимость', value: typeof room.capacity === 'number' ? seats(room.capacity) : 'Не указана' },
+    { label: 'Оборудование', value: room.equipment.length > 0 ? equipmentText(room) : 'Не указано' },
+    { label: 'Описание', value: room.description ?? 'Не указано' },
+  ];
+
+  return (
+    <>
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[32px] leading-10 font-bold break-words">Аудитория {room.number}</h1>
+            <Badge tone={status.tone}>{status.label}</Badge>
+          </div>
+          <p className="mt-2 text-sm leading-[22px] text-muted">
+            {room.status === 'draft' ? 'Черновик не виден в каталоге, пока вы его не опубликуете.' : 'Аудитория видна в каталоге и доступна для бронирования.'}
+          </p>
+        </div>
+        <Link to="edit" className={`${primaryButton} sm:mt-1`}>
+          {room.status === 'draft' ? 'Редактировать и опубликовать' : 'Редактировать'}
+        </Link>
+      </div>
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,760fr)_minmax(0,520fr)]">
+        <RoomPhoto room={room} className="aspect-[19/8] w-full rounded-2xl" />
+        <section aria-label="Характеристики" className="rounded-2xl border border-line bg-white p-6 sm:p-8">
+          <dl className="flex flex-col gap-6">
+            {facts.map((fact) => (
+              <div key={fact.label} className="flex flex-col gap-1">
+                <dt className="text-xs leading-[18px] text-muted">{fact.label}</dt>
+                <dd className="text-sm leading-[22px] break-words">{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -27,29 +90,16 @@ function ClassroomDetails() {
 
   return (
     <>
-      <Link to="/admin" className="mb-6 inline-block text-sm font-medium text-[#6952b3]">← К списку аудиторий</Link>
-      <section className={panel}>
-        {result.status === 'loading' && <p role="status">Загрузка аудитории…</p>}
-        {result.status === 'error' && (requestStatus(result.error) === 404
-          ? <p role="alert">Аудитория не найдена.</p>
-          : <RequestFailure retry={retry}>Не удалось загрузить аудиторию.</RequestFailure>)}
-        {result.status === 'ready' && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <div>
-              <h1 className="mb-3 text-[32px] font-bold">Аудитория {result.data.number}</h1>
-              <p className="mb-4 text-sm text-muted">{result.data.status === 'published' ? 'Опубликована' : 'Черновик'}</p>
-              <Link to="edit" className={`${primaryButton} mb-5`}>Редактировать</Link>
-              <dl className="grid gap-4 text-sm">
-                <div><dt className="text-[#626674]">Расположение</dt><dd>{result.data.building.name} · {result.data.floor == null ? 'этаж не указан' : result.data.floor + ' этаж'}</dd></div>
-                <div><dt className="text-[#626674]">Вместимость</dt><dd>{result.data.capacity ?? 'Не указана'}</dd></div>
-                <div><dt className="text-[#626674]">Оборудование</dt><dd>{result.data.equipment.map(({ name }) => name).join(', ') || 'Не указано'}</dd></div>
-                {result.data.description && <div><dt className="text-[#626674]">Описание</dt><dd>{result.data.description}</dd></div>}
-              </dl>
-            </div>
-            {result.data.photo_url && <img className="w-full rounded-xl object-cover" src={result.data.photo_url} alt={`Аудитория ${result.data.number}`} />}
-          </div>
-        )}
-      </section>
+      <Link to="/admin" className={backLink}>
+        К списку аудиторий
+      </Link>
+      {result.status === 'loading' && <PageSkeleton />}
+      {result.status === 'error' && (
+        <div className="mt-6">
+          <LoadFailure error={result.error} retry={retry} />
+        </div>
+      )}
+      {result.status === 'ready' && <Details room={result.data} />}
     </>
   );
 }
@@ -58,8 +108,8 @@ function ClassroomEdit() {
   const { id = '' } = useParams();
   const load = useCallback((signal: AbortSignal) => classroomsApi.get(id, signal), [id]);
   const { result, retry } = useRequest(load);
-  if (result.status === 'loading') return <p role="status">Загрузка аудитории…</p>;
-  if (result.status === 'error') return <RequestFailure retry={retry}>Не удалось открыть аудиторию.</RequestFailure>;
+  if (result.status === 'loading') return <PageSkeleton />;
+  if (result.status === 'error') return <LoadFailure error={result.error} retry={retry} />;
   return <ClassroomCreate key={id} room={result.data} />;
 }
 

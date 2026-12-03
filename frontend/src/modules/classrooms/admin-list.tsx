@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
+import { useFlash } from '../../flash';
 import {
   Badge,
   FormField,
   inputClass,
   MenuSelect,
+  Notice,
   Pagination,
   plural,
   primaryButton,
@@ -12,20 +14,15 @@ import {
   StatePanel,
   tertiaryButton,
   type MenuOption,
-  type Tone,
 } from '../../ui';
 import { classroomsApi, type Classroom } from './api';
 import { getClassroomOptions } from './create-api';
+import { roomPlace, roomStatus } from './room-view';
 import { hasConditions, readRoomQuery, writeRoomQuery, type RoomQuery, type SortBy } from './query';
 import { useRequest } from './use-request';
 import { useDebounced, useRoomQuery } from './use-room-query';
 
 const PAGE_SIZE = 20;
-
-const statusBadge: Record<Classroom['status'], { label: string; tone: Tone }> = {
-  published: { label: 'Опубликована', tone: 'success' },
-  draft: { label: 'Черновик', tone: 'neutral' },
-};
 
 const columns: { label: string; width: string; sort?: SortBy }[] = [
   { label: 'Аудитория', width: 'w-[13%]', sort: 'number' },
@@ -45,10 +42,6 @@ const statuses: MenuOption[] = [
 function equipmentList(room: Classroom) {
   const names = room.equipment.map(({ name }, index) => (index === 0 ? name : name.charAt(0).toLowerCase() + name.slice(1)));
   return names.join(', ') || 'Не указано';
-}
-
-function place(room: Classroom) {
-  return typeof room.floor === 'number' ? `${room.building.name} · ${room.floor} этаж` : room.building.name;
 }
 
 function SortIcon({ direction }: { direction: 'asc' | 'desc' | null }) {
@@ -165,11 +158,11 @@ function RoomsTable({ rooms, query, onSort }: { rooms: Classroom[]; query: RoomQ
               <th scope="row" className="h-[84px] pr-4 font-normal break-words">
                 Ауд. {room.number}
               </th>
-              <td className="pr-4">{place(room)}</td>
+              <td className="pr-4">{roomPlace(room)}</td>
               <td className="pr-4">{typeof room.capacity === 'number' ? room.capacity : '—'}</td>
               <td className="pr-4">{equipmentList(room)}</td>
               <td className="pr-4">
-                <Badge tone={statusBadge[room.status].tone}>{statusBadge[room.status].label}</Badge>
+                <Badge tone={roomStatus[room.status].tone}>{roomStatus[room.status].label}</Badge>
               </td>
               <td>
                 <Link
@@ -209,7 +202,7 @@ function TableSkeleton() {
 }
 
 export function ClassroomList() {
-  const { state } = useLocation();
+  const [flash] = useFlash();
   const { query, update, reset } = useRoomQuery();
   const key = writeRoomQuery(query).toString();
 
@@ -248,10 +241,10 @@ export function ClassroomList() {
           <Link to="new" className={primaryButton}>Добавить аудиторию</Link>
         </div>
       </div>
-      {state?.created && (
-        <p role="status" className="mb-6 rounded-xl bg-[#e7f3ed] px-5 py-4 text-[#246447]">
-          {state.created === 'draft' ? 'Черновик сохранён' : state.created === 'updated' ? 'Изменения сохранены' : 'Аудитория опубликована'}
-        </p>
+      {flash && (
+        <div className="mb-8">
+          <Notice tone="success" title={flash.title} text={flash.text} />
+        </div>
       )}
       <section aria-label="Список аудиторий" aria-busy={result.status === 'loading' || stale} className="rounded-2xl border border-line bg-white p-6">
         <Filters query={query} buildings={buildings} onChange={update} onReset={reset} />

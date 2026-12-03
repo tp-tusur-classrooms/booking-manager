@@ -31,7 +31,7 @@ export type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'accent';
 const badgeTones: Record<Tone, string> = {
   success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning',
-  neutral: 'bg-page text-muted',
+  neutral: 'bg-line/60 text-muted',
   danger: 'bg-error-soft text-danger',
   accent: 'bg-accent-soft text-accent',
 };
