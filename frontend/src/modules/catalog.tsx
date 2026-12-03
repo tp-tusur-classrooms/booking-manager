@@ -16,7 +16,7 @@ import { getClassroomOptions } from './classrooms/create-api';
 import { writeRoomQuery, hasConditions, readRoomQuery, type RoomQuery } from './classrooms/query';
 import { equipmentText, RoomPhoto, roomSummary } from './classrooms/room-view';
 import { useRequest } from './classrooms/use-request';
-import { useRoomQuery } from './classrooms/use-room-query';
+import { useDebounced, useRoomQuery } from './classrooms/use-room-query';
 import { periodTime, scheduleApi, type Period } from './schedule/api';
 import { isDate, today } from './schedule/dates';
 
@@ -41,17 +41,6 @@ interface Options {
 async function loadOptions(signal: AbortSignal): Promise<Options> {
   const [references, periods] = await Promise.all([getClassroomOptions(signal), scheduleApi.periods(signal)]);
   return { ...references, periods };
-}
-
-function useDebounced(value: string, apply: (value: string) => void, delay = 500) {
-  const latest = useRef(apply);
-  useEffect(() => {
-    latest.current = apply;
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => latest.current(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
 }
 
 function RoomCard({ room, free }: { room: Classroom; free: boolean }) {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { emptyRoomQuery, readRoomQuery, writeRoomQuery, type RoomQuery } from './query';
 
@@ -17,4 +17,15 @@ export function useRoomQuery() {
   );
 
   return { query, update, reset };
+}
+
+export function useDebounced(value: string, apply: (value: string) => void, delay = 500) {
+  const latest = useRef(apply);
+  useEffect(() => {
+    latest.current = apply;
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => latest.current(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
 }
