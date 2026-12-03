@@ -110,6 +110,7 @@ class App:
             },
             {"name": "Rooms", "description": "Каталог и управление аудиториями"},
             {"name": "Schedule", "description": "Учебные периоды и занятия на дату"},
+            {"name": "Bookings", "description": "Бронирование аудиторий"},
         ]
 
         # Включаем BearerAuth (JWT) на securitySchemes

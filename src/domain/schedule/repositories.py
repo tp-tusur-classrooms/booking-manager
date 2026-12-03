@@ -38,6 +38,28 @@ class ScheduleRepository:
             )
         )
 
+    async def published_room(
+        self, room_id: uuid.UUID, *, lock: bool = False
+    ) -> Room | None:
+        query = (
+            select(Room)
+            .where(Room.id == room_id, Room.status == "published")
+            .options(selectinload(Room.building))
+        )
+        if lock:
+            # FOR NO KEY UPDATE: сериализует запись занятости, не блокируя FK.
+            query = query.with_for_update(key_share=True)
+        return await self.session.scalar(query)
+
+    async def period_for_write(
+        self, period_id: uuid.UUID
+    ) -> TeachingPeriodTemplate | None:
+        return await self.session.scalar(
+            select(TeachingPeriodTemplate)
+            .where(TeachingPeriodTemplate.id == period_id)
+            .with_for_update(read=True)
+        )
+
     @staticmethod
     def _loaded() -> tuple:
         return (
@@ -45,7 +67,9 @@ class ScheduleRepository:
             selectinload(ScheduledLesson.period),
         )
 
-    async def lessons(self, day: date | None = None) -> list[ScheduledLesson]:
+    async def lessons(
+        self, day: date | None = None, *, room_id: uuid.UUID | None = None
+    ) -> list[ScheduledLesson]:
         query = (
             select(ScheduledLesson)
             .join(ScheduledLesson.room)
@@ -65,6 +89,8 @@ class ScheduleRepository:
                 ScheduledLesson.starts_at >= bounds.starts_at,
                 ScheduledLesson.starts_at < bounds.ends_at,
             )
+        if room_id is not None:
+            query = query.where(ScheduledLesson.room_id == room_id)
         return list(await self.session.scalars(query))
 
     async def get(self, lesson_id: uuid.UUID, *, lock: bool = False) -> ScheduledLesson:
@@ -81,18 +107,18 @@ class ScheduleRepository:
         return lesson
 
     async def references(
-        self, data: LessonWrite
+        self, data: LessonWrite, *, previous_room_id: uuid.UUID | None
     ) -> tuple[Room, TeachingPeriodTemplate]:
-        room = await self.session.scalar(
-            select(Room)
-            .where(Room.id == data.room_id, Room.status == "published")
-            .options(selectinload(Room.building))
-        )
-        period = await self.session.scalar(
-            select(TeachingPeriodTemplate)
-            .where(TeachingPeriodTemplate.id == data.period_id)
-            .with_for_update(read=True)
-        )
+        if previous_room_id is not None and previous_room_id != data.room_id:
+            # Встречные переносы должны брать блокировки аудиторий в одном порядке.
+            await self.session.execute(
+                select(Room.id)
+                .where(Room.id.in_((previous_room_id, data.room_id)))
+                .order_by(Room.id)
+                .with_for_update(key_share=True)
+            )
+        room = await self.published_room(data.room_id, lock=True)
+        period = await self.period_for_write(data.period_id)
         errors = []
         if room is None:
             errors.append(

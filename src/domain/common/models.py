@@ -169,12 +169,6 @@ class ScheduledLesson(Base, AuditMixin):
             "subject = btrim(subject) AND length(subject) > 0",
             name="ck_scheduled_lesson_subject",
         ),
-        ExcludeConstraint(
-            (room_id, "="),
-            (sa.func.tstzrange(starts_at, ends_at, sa.literal_column("'[)'")), "&&"),
-            name="ex_scheduled_lesson_overlap",
-            using="gist",
-        ),
     )
 
 
@@ -194,7 +188,11 @@ class Booking(Base, AuditMixin):
     comment: Mapped[str | None] = mapped_column(sa.String(1000))
     status: Mapped[str] = mapped_column(sa.String(16), server_default="active")
 
+    period: Mapped[TeachingPeriodTemplate] = relationship(lazy="raise")
+
     __table_args__ = (
+        sa.Index("ix_booking_date", "date"),
+        sa.Index("ix_booking_period", "period_id"),
         sa.Index(
             "ix_booking_room_active_start",
             room_id,
@@ -209,3 +207,21 @@ class Booking(Base, AuditMixin):
         ),
         sa.CheckConstraint("starts_at < ends_at", name="ck_booking_times"),
     )
+
+
+# Обновляется триггерами при изменении занятий и активных броней.
+room_occupancy = sa.Table(
+    "room_occupancy",
+    Base.metadata,
+    sa.Column("kind", sa.String(16), primary_key=True),
+    sa.Column("source_id", UUID(as_uuid=True), primary_key=True),
+    sa.Column("room_id", sa.ForeignKey("room.id"), nullable=False),
+    sa.Column("starts_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("ends_at", sa.DateTime(timezone=True), nullable=False),
+    ExcludeConstraint(
+        ("room_id", "="),
+        (sa.text("tstzrange(starts_at, ends_at, '[)')"), "&&"),
+        name="ex_room_occupancy_overlap",
+        using="gist",
+    ),
+)
