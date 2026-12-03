@@ -34,3 +34,17 @@ const longDate = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numer
 export function formatDate(date: string) {
   return longDate.format(new Date(toUtc(date)));
 }
+
+const shortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+export function formatDay(date: string) {
+  return shortDate.format(new Date(toUtc(date))).replace(/\s*г\.$/, '');
+}
+
+const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const weekdayName = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: 'UTC' });
+
+export function formatDayWeekday(date: string) {
+  const value = new Date(toUtc(date));
+  return `${dayMonth.format(value)}, ${weekdayName.format(value)}`;
+}
