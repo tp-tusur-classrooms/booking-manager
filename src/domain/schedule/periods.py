@@ -12,6 +12,9 @@ class Period:
     starts_at: datetime
     ends_at: datetime
 
+    def overlaps(self, other: "Period") -> bool:
+        return self.starts_at < other.ends_at and other.starts_at < self.ends_at
+
     @classmethod
     def on_date(cls, day: date, start: time, end: time) -> "Period":
         return cls(

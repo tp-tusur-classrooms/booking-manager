@@ -11,6 +11,7 @@ from src.domain.schedule.schemas import (
     LessonConflictError,
     LessonList,
     LessonWrite,
+    RoomAvailability,
     SlotConflictError,
     TeachingPeriodList,
 )
@@ -44,6 +45,21 @@ async def get_schedule(
 ) -> DaySchedule:
     """Все опубликованные аудитории, в том числе без занятий, за сутки Asia/Tomsk."""
     return await service.schedule(date)
+
+
+@router.get(
+    "/rooms/{room_id}/availability",
+    operation_id="getRoomAvailability",
+    responses={status: {"model": APIException} for status in (400, 404)},
+)
+@inject
+async def get_room_availability(
+    room_id: uuid.UUID,
+    date: CalendarDate,
+    service: ScheduleService = Depends(Provide[Container.schedule_service]),
+) -> RoomAvailability:
+    """Занятость опубликованной аудитории по учебным периодам на дату."""
+    return await service.availability(room_id, date)
 
 
 @router.get(

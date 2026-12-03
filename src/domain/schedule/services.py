@@ -1,9 +1,10 @@
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 import uuid
 
 from sqlalchemy.exc import IntegrityError
 
+from src.domain.bookings.repositories import BookingRepository
 from src.domain.common.models import ScheduledLesson
 from src.domain.schedule.periods import UNIVERSITY_TIMEZONE, Period
 from src.domain.schedule.repositories import ScheduleRepository
@@ -11,15 +12,18 @@ from src.domain.schedule.schemas import (
     ClassroomCalendar,
     DaySchedule,
     Lesson,
+    LessonBrief,
     LessonConflictError,
     LessonList,
     LessonWrite,
+    PeriodAvailability,
+    RoomAvailability,
     RoomSummary,
     TeachingPeriod,
     TeachingPeriodList,
 )
 from src.low.database import UnitOfWork
-from src.low.exceptions import FieldError, UserException
+from src.low.exceptions import FieldError, NotFoundException, UserException
 
 
 class LessonConflictException(UserException):
@@ -46,9 +50,15 @@ class SlotConflictException(UserException):
 
 
 class ScheduleService:
-    def __init__(self, uow: UnitOfWork, repository: ScheduleRepository) -> None:
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        repository: ScheduleRepository,
+        bookings: BookingRepository,
+    ) -> None:
         self.uow = uow
         self.repository = repository
+        self.bookings = bookings
 
     @staticmethod
     def _to_business(lesson: ScheduledLesson) -> Lesson:
@@ -82,6 +92,45 @@ class ScheduleService:
 
     async def get(self, lesson_id: uuid.UUID) -> Lesson:
         return self._to_business(await self.repository.get(lesson_id))
+
+    async def availability(self, room_id: uuid.UUID, day: date) -> RoomAvailability:
+        if await self.repository.published_room(room_id) is None:
+            raise NotFoundException("Аудитория не найдена")
+        periods = await self.periods()
+        lessons = await self.repository.lessons(day, room_id=room_id)
+        bookings = await self.bookings.active_on_day(day, room_id=room_id)
+        lesson_intervals = [
+            (Period(lesson.starts_at, lesson.ends_at), lesson) for lesson in lessons
+        ]
+        booking_intervals = [
+            Period(booking.starts_at, booking.ends_at) for booking in bookings
+        ]
+        now = datetime.now(UNIVERSITY_TIMEZONE)
+        slots = []
+        for period in periods.items:
+            interval = Period.on_date(day, period.start_time, period.end_time)
+            first_lesson = next(
+                (
+                    lesson
+                    for times, lesson in lesson_intervals
+                    if interval.overlaps(times)
+                ),
+                None,
+            )
+            lesson_brief = None
+            if first_lesson is not None:
+                status = "lesson"
+                lesson_brief = LessonBrief.model_validate(first_lesson)
+            elif any(interval.overlaps(times) for times in booking_intervals):
+                status = "booking"
+            elif interval.starts_at <= now:
+                status = "past"
+            else:
+                status = "free"
+            slots.append(
+                PeriodAvailability(period=period, status=status, lesson=lesson_brief)
+            )
+        return RoomAvailability(room_id=room_id, date=day, periods=slots)
 
     async def schedule(self, day: date) -> DaySchedule:
         periods = await self.periods()

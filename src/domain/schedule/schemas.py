@@ -85,6 +85,30 @@ class LessonList(BaseModel):
     items: list[Lesson]
 
 
+class LessonBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    subject: str
+    group: str | None
+    teacher: str | None
+
+
+AvailabilityStatus = Literal["free", "lesson", "booking", "past"]
+
+
+class PeriodAvailability(BaseModel):
+    period: TeachingPeriod
+    status: AvailabilityStatus
+    lesson: LessonBrief | None
+
+
+class RoomAvailability(BaseModel):
+    room_id: uuid.UUID
+    date: date
+    periods: list[PeriodAvailability]
+
+
 class ClassroomCalendar(BaseModel):
     """Строка календаря; новые виды занятости можно добавить отдельными полями."""
 

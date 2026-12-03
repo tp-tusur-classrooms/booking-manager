@@ -76,10 +76,13 @@ class Container(containers.DeclarativeContainer):
 
     # СЛОЙ 3: Сервисы домена
     schedule_repository = providers.Factory(ScheduleRepository, session=session)
-    schedule_service = providers.Factory(
-        ScheduleService, uow=uow, repository=schedule_repository
-    )
     booking_repository = providers.Factory(BookingRepository, session=session)
+    schedule_service = providers.Factory(
+        ScheduleService,
+        uow=uow,
+        repository=schedule_repository,
+        bookings=booking_repository,
+    )
     booking_service = providers.Factory(
         BookingService,
         uow=uow,

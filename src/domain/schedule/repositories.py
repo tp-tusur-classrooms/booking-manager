@@ -67,7 +67,9 @@ class ScheduleRepository:
             selectinload(ScheduledLesson.period),
         )
 
-    async def lessons(self, day: date | None = None) -> list[ScheduledLesson]:
+    async def lessons(
+        self, day: date | None = None, *, room_id: uuid.UUID | None = None
+    ) -> list[ScheduledLesson]:
         query = (
             select(ScheduledLesson)
             .join(ScheduledLesson.room)
@@ -87,6 +89,8 @@ class ScheduleRepository:
                 ScheduledLesson.starts_at >= bounds.starts_at,
                 ScheduledLesson.starts_at < bounds.ends_at,
             )
+        if room_id is not None:
+            query = query.where(ScheduledLesson.room_id == room_id)
         return list(await self.session.scalars(query))
 
     async def get(self, lesson_id: uuid.UUID, *, lock: bool = False) -> ScheduledLesson:
