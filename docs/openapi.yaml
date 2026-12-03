@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: Бронирование аудиторий ТУСУР
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Статический контракт API первого спринта. Описывает поведение, на которое
-    опираются фронтенд и бэкенд при параллельной разработке.
+    Статический контракт API для параллельной разработки фронтенда и бэкенда.
+    Описывает целевое поведение второго спринта; наличие метода в контракте
+    не означает, что он уже реализован.
 
     ## Авторизация
 
@@ -53,26 +54,23 @@ info:
     из предварительного контракта больше не принимаются.
 
     `GET /schedule?date=YYYY-MM-DD` возвращает все опубликованные аудитории,
-    включая строки с пустым `lessons`. Границы суток — от местной полуночи
+    включая строки без занятий и броней. Границы суток — от местной полуночи
     включительно до следующей полуночи исключительно; ответ содержит
     `timezone: Asia/Tomsk`, `starts_at` и `ends_at` со смещением UTC.
 
     Пересечение определяется по фактическому интервалу `[starts_at, ends_at)`
     в одной аудитории, даже если выбраны разные пересекающиеся периоды.
-    Соседние интервалы допустимы. Ограничение EXCLUDE в PostgreSQL защищает
-    от параллельных записей; изменение не конфликтует с самой записью.
+    Соседние интервалы допустимы. Проверка общая для занятий и активных
+    броней и выполняется в обе стороны. Проверка и запись атомарны, в том числе
+    для одновременных запросов; изменение не конфликтует с собственной записью.
+    Отменённая бронь не занимает период. Результат проверки доступности
+    отражает состояние на момент запроса и не резервирует период.
 
     Справочник периодов не ограничен четырьмя колонками макета. Количество
     и время периодов задаются вне API. Примеры в контракте не являются
     утверждённым полным графиком университета.
-    Времена используемого периода нельзя менять: нужно завести новый период
-    и явно перенести занятия. Порядок периодов можно менять вне API.
-
-    `Period` представляет независимый от вида занятости временной интервал,
-    `TeachingPeriodTemplate` — справочник, `ScheduledLesson` — конкретное
-    занятие, `ClassroomCalendar` — строку суточной выдачи. В календарь позднее
-    можно добавить другие виды занятости без изменения списка занятий.
-    Брони, ремонт и уведомления сейчас не хранятся и не создаются.
+    Времена используемого периода нельзя менять: нужно завести новый период.
+    Порядок периодов можно менять вне API.
 
     Список статусов занятости может расширяться в следующих спринтах. Клиент
     считает неизвестный статус недоступным для выбора.
@@ -96,9 +94,11 @@ tags:
   - name: References
     description: Справочники корпусов и оборудования
   - name: Rooms
-    description: Каталог, карточка, создание аудиторий и загрузка фотографии
+    description: Каталог, черновики, публикация и фотографии аудиторий
   - name: Schedule
     description: Учебные периоды, глобальное расписание и занятость аудиторий
+  - name: Bookings
+    description: Создание и управление собственными бронированиями
   - name: System
     description: Служебные методы
 security:
@@ -256,7 +256,9 @@ paths:
       description: |
         Только для администратора. Создаёт аккаунт с ролью `user`.
         Дополнительные поля, включая `role` и `is_admin`, игнорируются.
-        Логин сохраняется в нижнем регистре. Пароль хешируется.
+        Логин сохраняется в нижнем регистре; занятость проверяется без учёта
+        регистра. `confirm_password` должен точно совпадать с `password`.
+        Пароль и его подтверждение в ответ не включаются.
         Токены не выдаются, сессия администратора не меняется.
       requestBody:
         required: true
@@ -275,14 +277,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/CreatedUser'
               example:
                 id: 3f6c2a1e-5b7d-4c8e-9f10-2a3b4c5d6e7f
                 name: Иван Иванов
                 login: ivanov
                 role: user
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Ошибки полей учётной записи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: Проверьте заполнение полей
+                status_code: 400
+                code: validation_error
+                errors:
+                  - field: confirm_password
+                    message: Пароли должны совпадать
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -396,9 +409,93 @@ paths:
       operationId: listRooms
       summary: Получить каталог аудиторий
       description: |
-        Пользователь и администратор получают один и тот же список аудиторий.
-        Созданная администратором аудитория сразу видна в каталоге и управлении.
-        Порядок — по названию корпуса, затем по номеру.
+        Пользователю доступны только `published`. Администратор без `status`
+        получает аудитории обоих статусов. Параметр `status` доступен только
+        администратору; запрос пользователя с ним получает `403`.
+
+        Фильтры объединяются по И. `date` и `period_id` передаются только
+        вместе. Подбор по времени возвращает только опубликованные аудитории
+        со статусом `free` для данного периода; он учитывает занятия,
+        активные брони и начало периода. Без подбора по времени черновики
+        без вместимости не проходят `min_capacity`. Неизвестный `period_id`
+        возвращает `400`; неизвестный UUID корпуса или оборудования не даёт совпадений.
+
+        Фильтрация и сортировка применяются до пагинации. Текстовые ключи
+        сравниваются лексикографически по Unicode после приведения регистра;
+        `building` сортирует по названию, `capacity` — численно. Пустая
+        вместимость всегда в конце. При равенстве основного ключа порядок
+        определяется названием корпуса, номером и `id` по возрастанию.
+        Страница за пределами списка возвращает `200` и пустой `items`.
+      parameters:
+        - name: q
+          in: query
+          description: Подстрока номера без учёта регистра. Пробелы по краям удаляются.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+          example: '40'
+        - name: building_id
+          in: query
+          description: Корпус из `GET /buildings`.
+          schema:
+            type: string
+            format: uuid
+          example: 1b2c3d4e-0000-4000-8000-000000000001
+        - name: min_capacity
+          in: query
+          description: Минимальная вместимость включительно.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+          example: 30
+        - name: equipment_ids
+          in: query
+          description: |
+            Оборудование из `GET /equipment`. Аудитория должна иметь все
+            указанные виды. Передаются повторяющиеся параметры `equipment_ids`.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              type: string
+              format: uuid
+          example:
+            - 2c3d4e5f-0000-4000-8000-000000000001
+            - 2c3d4e5f-0000-4000-8000-000000000004
+        - name: date
+          in: query
+          description: Дата подбора; обязательна при наличии `period_id`.
+          schema:
+            $ref: '#/components/schemas/ScheduleDate'
+          example: '2026-10-22'
+        - name: period_id
+          in: query
+          description: Период из `GET /periods`; обязателен при наличии `date`.
+          schema:
+            type: string
+            format: uuid
+          example: 3d4e5f6a-0000-4000-8000-000000000003
+        - name: status
+          in: query
+          description: Статус аудитории; только для администратора.
+          schema:
+            $ref: '#/components/schemas/RoomStatus'
+          example: draft
+        - name: sort_by
+          in: query
+          description: Основной ключ сортировки.
+          schema:
+            type: string
+            enum: [number, building, capacity]
+            default: building
+        - $ref: '#/components/parameters/SortOrder'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: Аудитории
@@ -408,8 +505,11 @@ paths:
                 $ref: '#/components/schemas/RoomList'
               examples:
                 filled:
-                  summary: Каталог
+                  summary: Каталог опубликованных аудиторий
                   value:
+                    page: 1
+                    page_size: 20
+                    total: 2
                     items:
                       - id: 4e5f6a7b-0000-4000-8000-000000000405
                         number: '405'
@@ -442,22 +542,42 @@ paths:
                         photo_url: null
                         status: published
                 empty:
-                  summary: Каталог пуст
+                  summary: По фильтрам ничего не найдено
                   value:
+                    page: 1
+                    page_size: 20
+                    total: 0
                     items: []
+        '400':
+          description: Некорректные фильтры, сортировка или пагинация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: Проверьте параметры запроса
+                status_code: 400
+                code: validation_error
+                errors:
+                  - field: period_id
+                    message: Укажите учебный период вместе с датой
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     post:
       tags: [Rooms]
       operationId: createRoom
-      summary: Добавить аудиторию
+      summary: Сохранить новую аудиторию как черновик
       description: |
-        Только для администратора. Аудитория сразу видна пользователям
-        (`status: published`); отдельная публикация не нужна.
+        Только для администратора. Возвращает `draft`. Для создания нужны
+        номер и корпус; этаж, вместимость, описание, оборудование и фото
+        можно добавить позже. Переданные значения проверяются при сохранении.
         Номер обрезается по краям и уникален в пределах корпуса без учёта
         регистра, включая кириллицу. Одинаковый номер в разных корпусах допустим.
         Фотография необязательна и загружается отдельно методом
-        `PUT /rooms/{room_id}/photo`. Ошибка загрузки не отменяет создание.
+        `PUT /rooms/{room_id}/photo`. Ошибка загрузки не удаляет черновик:
+        повторную загрузку нужно выполнять с тем же `room_id`.
       requestBody:
         required: true
         content:
@@ -467,32 +587,16 @@ paths:
             example:
               number: '512'
               building_id: 1b2c3d4e-0000-4000-8000-000000000001
-              floor: 5
-              capacity: 40
-              equipment_ids:
-                - 2c3d4e5f-0000-4000-8000-000000000004
-              description: Аудитория для занятий, консультаций и командной работы.
       responses:
         '201':
-          description: Аудитория создана и видна в каталоге
+          description: Черновик сохранён
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Room'
-              example:
-                id: 4e5f6a7b-0000-4000-8000-000000000512
-                number: '512'
-                building:
-                  id: 1b2c3d4e-0000-4000-8000-000000000001
-                  name: Корпус 1
-                floor: 5
-                capacity: 40
-                equipment:
-                  - id: 2c3d4e5f-0000-4000-8000-000000000004
-                    name: Проектор
-                description: Аудитория для занятий, консультаций и командной работы.
-                photo_url: null
-                status: published
+                $ref: '#/components/schemas/DraftRoom'
+              examples:
+                draft:
+                  $ref: '#/components/examples/RoomDraft'
         '400':
           description: Ошибки полей
           content:
@@ -536,8 +640,8 @@ paths:
       operationId: getRoom
       summary: Получить карточку аудитории
       description: |
-        Пользователь и администратор получают одну и ту же карточку.
-        Отсутствующая аудитория — `404 not_found`, некорректный UUID — `400`.
+        Администратор видит аудитории обоих статусов. Для пользователя
+        отсутствующая аудитория и черновик одинаково возвращают `404 not_found`.
       responses:
         '200':
           description: Аудитория
@@ -548,45 +652,76 @@ paths:
               examples:
                 withEquipment:
                   $ref: '#/components/examples/Room405'
-                withoutEquipment:
-                  summary: Оборудование не указано
-                  value:
-                    id: 4e5f6a7b-0000-4000-8000-000000000210
-                    number: '210'
-                    building:
-                      id: 1b2c3d4e-0000-4000-8000-000000000001
-                      name: Корпус 1
-                    floor: 2
-                    capacity: 30
-                    equipment: []
-                    description: null
-                    photo_url: null
-                    status: published
+                draft:
+                  $ref: '#/components/examples/RoomDraft'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/RoomIdError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Rooms]
+      operationId: updateRoom
+      summary: Сохранить изменения аудитории
+      description: |
+        Только для администратора. Меняет переданные поля, сохраняя статус.
+        Для черновика `null` очищает этаж или вместимость; для опубликованной
+        аудитории они обязательны. `description: null` убирает описание,
+        `equipment_ids: []` очищает список, а непереданные поля не меняются.
+        Проверяются итоговые номер и корпус. При уменьшении вместимости
+        учитываются будущие активные брони, включая одновременное создание
+        и изменение брони. При ошибке аудитория остаётся без изменений.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomUpdate'
+            example:
+              floor: 4
+              capacity: 30
+      responses:
+        '200':
+          description: Изменения сохранены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+              examples:
+                published:
+                  $ref: '#/components/examples/Room405'
+        '400':
+          $ref: '#/components/responses/RoomFieldsError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RoomUpdateConflict'
   /rooms/{room_id}/publish:
     parameters:
       - $ref: '#/components/parameters/RoomId'
     post:
       tags: [Rooms]
       operationId: publishRoom
-      deprecated: true
-      summary: Получить уже опубликованную аудиторию (совместимость)
+      summary: Опубликовать сохранённую аудиторию
       description: |
-        Только для администратора. Совместимость с предыдущим клиентом:
-        аудитория уже опубликована при создании. Ничего не изменяет
-        и возвращает ту же аудиторию. Новый клиент этот метод не вызывает.
+        Только для администратора. Проверяет сохранённые номер, корпус, этаж
+        и вместимость. Описание, оборудование и фото необязательны.
+        При успехе переводит `draft` в `published` и открывает доступ
+        пользователям. Повторный вызов для `published` возвращает `200`
+        с текущей карточкой. При ошибке валидации статус не меняется.
+        Аудитории, существовавшие до введения черновиков, остаются `published`.
       responses:
         '200':
           description: Аудитория опубликована
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Room'
+                $ref: '#/components/schemas/PublishedRoom'
               example:
                 id: 4e5f6a7b-0000-4000-8000-000000000512
                 number: '512'
@@ -602,7 +737,7 @@ paths:
                 photo_url: http://127.0.0.1:4001/public/rooms/8f1d2c3b4a5e4f60.jpg
                 status: published
         '400':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/RoomFieldsError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -624,7 +759,7 @@ paths:
         Сервер проверяет декодирование, убирает метаданные и уменьшает длинную
         сторону до 1920 пикселей с сохранением пропорций. Доступная браузеру
         абсолютная ссылка возвращается в `photo_url`. При ошибке прежнее фото
-        сохраняется, а аудитория остаётся видимой в каталоге.
+        сохраняется. Загрузка доступна для обоих статусов и не меняет статус.
       requestBody:
         required: true
         content:
@@ -709,21 +844,23 @@ paths:
       summary: Получить занятость аудитории на дату
       description: |
         Возвращает все учебные периоды выбранной даты по порядку.
-        Статус определяется так:
-        - `lesson` — период занят учебным занятием, в том числе в прошлом;
-        - `past` — занятия нет, но начало периода уже наступило;
-        - `free` — период свободен.
+        Первое подходящее условие определяет статус:
+        - `lesson` — интервал пересекается с учебным занятием;
+        - `booking` — интервал пересекается с активной бронью;
+        - `past` — пересечений нет, но начало периода уже наступило;
+        - `free` — пересечений нет и период ещё не начался.
 
-        Созданные администратором аудитории сразу доступны пользователям.
-        Для отсутствующей аудитории возвращается `404`.
+        Пересечения отображаются и для прошедшего времени. Если период
+        пересекается с несколькими занятиями, `lesson` содержит самое раннее
+        по `starts_at`, при равенстве — по `id`. Для черновика и отсутствующей
+        аудитории возвращается `404` при любой роли.
       parameters:
         - name: date
           in: query
           required: true
           description: Дата по часовому поясу `Asia/Tomsk`.
           schema:
-            type: string
-            format: date
+            $ref: '#/components/schemas/ScheduleDate'
           example: '2026-10-22'
       responses:
         '200':
@@ -733,8 +870,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoomAvailability'
               examples:
-                withLesson:
-                  summary: Есть учебное занятие
+                occupied:
+                  summary: Есть учебное занятие и бронь
                   value:
                     room_id: 4e5f6a7b-0000-4000-8000-000000000405
                     date: '2026-10-22'
@@ -762,7 +899,7 @@ paths:
                           order: 3
                           start_time: '13:15'
                           end_time: '14:50'
-                        status: free
+                        status: booking
                         lesson: null
                       - period:
                           id: 3d4e5f6a-0000-4000-8000-000000000004
@@ -822,7 +959,7 @@ paths:
                     date: '2026-10-22'
                     periods: []
         '400':
-          description: Дата не передана или некорректна
+          description: Некорректные дата или UUID аудитории
           content:
             application/json:
               schema:
@@ -887,9 +1024,10 @@ paths:
       operationId: getDaySchedule
       summary: Получить расписание всех аудиторий на дату
       description: |
-        Все опубликованные аудитории, включая не имеющие занятий.
-        Порядок строк — по корпусу и номеру, занятий — по началу.
-        Отсутствие занятий не убирает аудитории из ответа. Без аудиторий
+        Для обеих ролей — все опубликованные аудитории, включая свободные.
+        Порядок строк — по корпусу, номеру и `id`; занятия и активные брони
+        сортируются внутри своих списков по началу, затем по `id`.
+        Отменённые брони не входят в расписание. Без аудиторий
         `items` пуст; без периодов `periods` пуст. Запросы не создают записи.
       parameters:
         - name: date
@@ -908,8 +1046,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/DaySchedule'
               examples:
-                emptyDay:
-                  summary: Пустой день, но аудитории присутствуют
+                withBooking:
+                  summary: Одна аудитория забронирована, другая свободна
                   value:
                     date: '2026-10-22'
                     timezone: Asia/Tomsk
@@ -928,6 +1066,14 @@ paths:
                             id: 1b2c3d4e-0000-4000-8000-000000000001
                             name: Корпус 1
                         lessons: []
+                        bookings:
+                          - id: 6a7b8c9d-0000-4000-8000-000000000001
+                            period:
+                              id: 3d4e5f6a-0000-4000-8000-000000000001
+                              order: 1
+                              start_time: '08:50'
+                              end_time: '10:25'
+                            title: Консультация по проекту
                       - room:
                           id: 4e5f6a7b-0000-4000-8000-000000000407
                           number: '407'
@@ -935,6 +1081,7 @@ paths:
                             id: 1b2c3d4e-0000-4000-8000-000000000001
                             name: Корпус 1
                         lessons: []
+                        bookings: []
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1020,7 +1167,9 @@ paths:
         Только для администратора. Создаёт одно занятие на конкретную дату.
         Обязательны аудитория, период, дата и название. Фактические начало
         и окончание вычисляет сервер по справочнику, а не принимает от клиента.
-        Пересечение с другим занятием в этой аудитории — `409 lesson_conflict`.
+        Черновик нельзя выбрать. Пересечение с другим занятием или активной
+        бронью в этой аудитории — `409`: при наличии пересекающихся занятий
+        код `lesson_conflict`, иначе при пересечении с бронью — `slot_conflict`.
       requestBody:
         required: true
         content:
@@ -1081,7 +1230,8 @@ paths:
       summary: Изменить занятие
       description: |
         Только для администратора. Заменяет все поля занятия. Само изменяемое
-        занятие не учитывается при проверке пересечений.
+        занятие не учитывается при проверке пересечений с занятиями и
+        активными бронями. При конфликте прежнее занятие сохраняется.
       requestBody:
         required: true
         content:
@@ -1147,6 +1297,169 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /bookings:
+    get:
+      tags: [Bookings]
+      operationId: listMyBookings
+      summary: Получить свои бронирования
+      description: |
+        Для обеих ролей возвращает только брони владельца текущей сессии.
+        `section` выбирает один раздел; без него выдаются все разделы,
+        а каждая запись содержит свой `section`. Сортировка — по `starts_at`
+        в заданном направлении, при равенстве — по `id` по возрастанию.
+        Фильтр применяется до пагинации. За пределами списка `items` пуст.
+      parameters:
+        - name: section
+          in: query
+          description: Раздел списка. Без параметра возвращаются все свои брони.
+          schema:
+            $ref: '#/components/schemas/BookingSection'
+          example: upcoming
+        - $ref: '#/components/parameters/SortOrder'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Свои брони
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+              example:
+                items: []
+                page: 1
+                page_size: 20
+                total: 0
+        '400':
+          description: Некорректный раздел, порядок сортировки или параметры страницы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: Проверьте параметры запроса
+                status_code: 400
+                code: validation_error
+                errors:
+                  - field: page
+                    message: Номер страницы должен быть больше нуля
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Bookings]
+      operationId: createBooking
+      summary: Забронировать аудиторию
+      description: |
+        Для обеих ролей. Владелец определяется по access-токену. Бронь
+        создаётся со статусом `active` на один учебный период опубликованной
+        аудитории. Его начало должно быть строго позже текущего времени
+        сервера. Число участников должно быть от 1 до вместимости аудитории.
+        Начало и конец сервер вычисляет по дате и периоду в Asia/Tomsk.
+        При пересечении с занятием или активной бронью возвращает
+        `409 slot_conflict`; новую доступность можно запросить в
+        `GET /rooms/{room_id}/availability`. Черновик и отсутствующая
+        аудитория одинаково возвращают `404`.
+      requestBody:
+        $ref: '#/components/requestBodies/BookingWrite'
+      responses:
+        '201':
+          description: Бронь создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                active:
+                  $ref: '#/components/examples/Booking'
+        '400':
+          $ref: '#/components/responses/BookingValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/SlotConflict'
+  /bookings/{booking_id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [Bookings]
+      operationId: getMyBooking
+      summary: Получить детали своей брони
+      description: |
+        Доступно только владельцу, включая чтение прошедших и отменённых
+        броней. Чужая бронь для любой роли возвращает `404` как отсутствующая.
+      responses:
+        '200':
+          description: Детали брони
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                active:
+                  $ref: '#/components/examples/Booking'
+        '400':
+          $ref: '#/components/responses/BookingIdError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Bookings]
+      operationId: updateMyBooking
+      summary: Изменить свою предстоящую бронь
+      description: |
+        Только владелец, только раздел `upcoming`. Полностью заменяет
+        изменяемые поля, в том числе аудиторию, дату и период. Отсутствующий
+        или `null` комментарий очищает его. Повторно проверяет публикацию,
+        время, вместимость и занятость, исключая изменяемую бронь. После
+        неудачного запроса исходная бронь сохраняется. Чужая или
+        отсутствующая бронь, а также недоступная аудитория — `404`.
+      requestBody:
+        $ref: '#/components/requestBodies/BookingWrite'
+      responses:
+        '200':
+          description: Бронь изменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                updated:
+                  $ref: '#/components/examples/Booking'
+        '400':
+          $ref: '#/components/responses/BookingValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BookingUpdateConflict'
+  /bookings/{booking_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [Bookings]
+      operationId: cancelMyBooking
+      summary: Отменить свою бронь
+      description: |
+        Только владелец. Предстоящая бронь переходит в `cancelled` и сразу
+        освобождает период; запись остаётся в истории. Повторная отмена
+        возвращает `204` без изменений, даже если исходный период уже
+        начался. Активную бронь с начавшимся периодом отменить нельзя.
+        Чужая или отсутствующая бронь — `404`. Тело запроса не требуется.
+      responses:
+        '204':
+          description: Бронь отменена или уже была отменена
+        '400':
+          $ref: '#/components/responses/BookingIdError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BookingNotEditable'
 components:
   securitySchemes:
     bearerAuth:
@@ -1168,6 +1481,52 @@ components:
       schema:
         type: string
         format: uuid
+    BookingId:
+      name: booking_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: Номер страницы, начиная с 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Максимальное число записей на странице.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SortOrder:
+      name: sort_order
+      in: query
+      description: '`asc` — по возрастанию, `desc` — по убыванию.'
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+  requestBodies:
+    BookingWrite:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BookingWrite'
+          example:
+            room_id: 4e5f6a7b-0000-4000-8000-000000000405
+            date: '2026-10-22'
+            period_id: 3d4e5f6a-0000-4000-8000-000000000001
+            title: Консультация по проекту
+            participants: 12
+            comment: Понадобится проектор
   examples:
     Lesson:
       summary: Конкретное занятие на дату
@@ -1208,6 +1567,65 @@ components:
         description: Светлая аудитория для консультаций, семинаров и встреч небольших учебных групп.
         photo_url: http://127.0.0.1:4001/public/rooms/5a6b7c8d9e0f4a1b.jpg
         status: published
+    RoomDraft:
+      summary: Черновик без этажа и вместимости
+      value:
+        id: 4e5f6a7b-0000-4000-8000-000000000512
+        number: '512'
+        building:
+          id: 1b2c3d4e-0000-4000-8000-000000000001
+          name: Корпус 1
+        floor: null
+        capacity: null
+        equipment: []
+        description: null
+        photo_url: null
+        status: draft
+    RoomNumberTaken:
+      summary: Такой номер уже есть в корпусе
+      value:
+        message: Такой номер уже есть в корпусе
+        status_code: 409
+        code: room_number_taken
+        errors:
+          - field: number
+            message: Такой номер уже есть в корпусе
+    Booking:
+      summary: Предстоящая бронь
+      value:
+        id: 6a7b8c9d-0000-4000-8000-000000000001
+        owner_id: 3f6c2a1e-5b7d-4c8e-9f10-2a3b4c5d6e7f
+        room:
+          id: 4e5f6a7b-0000-4000-8000-000000000405
+          number: '405'
+          building:
+            id: 1b2c3d4e-0000-4000-8000-000000000001
+            name: Корпус 1
+        date: '2026-10-22'
+        period:
+          id: 3d4e5f6a-0000-4000-8000-000000000001
+          order: 1
+          start_time: '08:50'
+          end_time: '10:25'
+        starts_at: '2026-10-22T08:50:00+07:00'
+        ends_at: '2026-10-22T10:25:00+07:00'
+        title: Консультация по проекту
+        participants: 12
+        comment: Понадобится проектор
+        status: active
+        section: upcoming
+    SlotConflict:
+      summary: Период занят
+      value:
+        message: В это время аудитория уже занята
+        status_code: 409
+        code: slot_conflict
+    BookingNotEditable:
+      summary: Бронь уже началась или была отменена
+      value:
+        message: Бронь больше недоступна для изменения
+        status_code: 409
+        code: booking_not_editable
   schemas:
     Health:
       type: object
@@ -1262,6 +1680,12 @@ components:
         confirm_password:
           type: string
           description: Должен совпадать с password.
+    CreatedUser:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - properties:
+            role:
+              const: user
     LoginRequest:
       type: object
       required: [login, password]
@@ -1335,14 +1759,25 @@ components:
             $ref: '#/components/schemas/Equipment'
     RoomStatus:
       type: string
-      enum: [published]
+      enum: [draft, published]
       description: |
-        `published` — видна в каталоге сразу после создания администратором.
+        `draft` — черновик, доступный только администратору;
+        `published` — опубликованная аудитория, видимая пользователям.
     RoomNumber:
       type: string
       minLength: 1
       maxLength: 20
+      pattern: '\S'
       description: Номер аудитории, уникален в пределах корпуса без учёта регистра.
+    RoomFloor:
+      type: [integer, 'null']
+      minimum: -5
+      maximum: 50
+    RoomCapacity:
+      type: [integer, 'null']
+      minimum: 1
+      maximum: 1000
+      description: Количество мест. Может быть не задано в черновике.
     Room:
       type: object
       required: [id, number, building, floor, capacity, equipment, description, photo_url, status]
@@ -1355,11 +1790,9 @@ components:
         building:
           $ref: '#/components/schemas/Building'
         floor:
-          type: integer
+          $ref: '#/components/schemas/RoomFloor'
         capacity:
-          type: integer
-          minimum: 1
-          description: Количество мест.
+          $ref: '#/components/schemas/RoomCapacity'
         equipment:
           type: array
           description: Пустой список означает, что оборудование не указано.
@@ -1374,17 +1807,61 @@ components:
           description: Абсолютная ссылка на фотографию или `null`, если её нет.
         status:
           $ref: '#/components/schemas/RoomStatus'
-    RoomList:
+      if:
+        properties:
+          status:
+            const: published
+      then:
+        properties:
+          floor:
+            type: integer
+          capacity:
+            type: integer
+    DraftRoom:
+      allOf:
+        - $ref: '#/components/schemas/Room'
+        - properties:
+            status:
+              const: draft
+    PublishedRoom:
+      allOf:
+        - $ref: '#/components/schemas/Room'
+        - properties:
+            status:
+              const: published
+    PageMetadata:
       type: object
-      required: [items]
+      required: [page, page_size, total]
       properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Room'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+          description: Число записей после фильтрации, до разбиения на страницы.
+    RoomList:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Room'
     RoomCreate:
+      allOf:
+        - $ref: '#/components/schemas/RoomUpdate'
+        - required: [number, building_id]
+      description: Пропущенные этаж, вместимость и описание равны null, оборудование — пустой список.
+    RoomUpdate:
       type: object
-      required: [number, building_id, floor, capacity]
+      minProperties: 1
       additionalProperties: false
       properties:
         number:
@@ -1394,17 +1871,12 @@ components:
           format: uuid
           description: Корпус из `GET /buildings`.
         floor:
-          type: integer
-          minimum: -5
-          maximum: 50
+          $ref: '#/components/schemas/RoomFloor'
         capacity:
-          type: integer
-          minimum: 1
-          maximum: 1000
+          $ref: '#/components/schemas/RoomCapacity'
         equipment_ids:
           type: array
           uniqueItems: true
-          default: []
           description: Оборудование из `GET /equipment`.
           items:
             type: string
@@ -1420,6 +1892,10 @@ components:
           type: string
           contentMediaType: application/octet-stream
           description: Изображение JPG или PNG до 10 МБ.
+    ScheduleDate:
+      type: string
+      format: date
+      description: Календарная дата Asia/Tomsk в формате YYYY-MM-DD, до 9999-12-30 включительно.
     Time:
       type: string
       pattern: '^([01]\d|2[0-3]):[0-5]\d$'
@@ -1529,8 +2005,8 @@ components:
           $ref: '#/components/schemas/LessonText'
     ClassroomCalendar:
       type: object
-      required: [room, lessons]
-      description: Строка календаря аудитории. Список занятий пуст, если в этот день занятий нет.
+      required: [room, lessons, bookings]
+      description: Строка календаря; при отсутствии занятий или активных броней соответствующий список пуст.
       properties:
         room:
           $ref: '#/components/schemas/RoomSummary'
@@ -1538,6 +2014,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Lesson'
+        bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingCalendarEntry'
     DaySchedule:
       type: object
       required: [date, timezone, starts_at, ends_at, periods, items]
@@ -1578,10 +2058,10 @@ components:
           $ref: '#/components/schemas/LessonText'
     AvailabilityStatus:
       type: string
-      enum: [free, lesson, past]
+      enum: [free, lesson, booking, past]
       description: |
-        `free` — свободно, `lesson` — учебное занятие, `past` — период уже начался
-        или прошёл. Список может расширяться.
+        `free` — свободный период, `lesson` — учебное занятие, `booking` —
+        активная бронь, `past` — незанятый период уже начался или прошёл.
     PeriodAvailability:
       type: object
       required: [period, status, lesson]
@@ -1595,6 +2075,18 @@ components:
           oneOf:
             - $ref: '#/components/schemas/LessonBrief'
             - type: 'null'
+      if:
+        properties:
+          status:
+            const: lesson
+      then:
+        properties:
+          lesson:
+            $ref: '#/components/schemas/LessonBrief'
+      else:
+        properties:
+          lesson:
+            type: 'null'
     RoomAvailability:
       type: object
       required: [room_id, date, periods]
@@ -1609,17 +2101,144 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PeriodAvailability'
+    BookingStatus:
+      type: string
+      enum: [active, cancelled]
+      description: Хранимый статус. По наступлении времени `active` автоматически не меняется.
+    BookingSection:
+      type: string
+      enum: [upcoming, past, cancelled]
+      description: |
+        Раздел на момент запроса по времени сервера. `cancelled` — отменённая
+        бронь независимо от даты; `upcoming` — активная бронь с началом
+        строго позже текущего времени; `past` — активная бронь, период
+        которой уже начался или закончился.
+    BookingTitle:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+      description: Название занятия. Пробелы по краям удаляются.
+    BookingComment:
+      type: [string, 'null']
+      maxLength: 1000
+      description: Необязательный комментарий. После удаления пробелов по краям пустая строка сохраняется как null.
+    BookingWrite:
+      type: object
+      required: [room_id, date, period_id, title, participants]
+      additionalProperties: false
+      properties:
+        room_id:
+          type: string
+          format: uuid
+          description: Опубликованная аудитория из `GET /rooms`.
+        date:
+          $ref: '#/components/schemas/ScheduleDate'
+        period_id:
+          type: string
+          format: uuid
+          description: Учебный период из `GET /periods`.
+        title:
+          $ref: '#/components/schemas/BookingTitle'
+        participants:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Число участников, не больше вместимости выбранной аудитории.
+        comment:
+          $ref: '#/components/schemas/BookingComment'
+    Booking:
+      type: object
+      required: [id, owner_id, room, date, period, starts_at, ends_at, title, participants, comment, status, section]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+          description: Идентификатор владельца, назначается сервером из текущей сессии.
+        room:
+          $ref: '#/components/schemas/RoomSummary'
+        date:
+          $ref: '#/components/schemas/ScheduleDate'
+        period:
+          $ref: '#/components/schemas/TeachingPeriod'
+        starts_at:
+          type: string
+          format: date-time
+          description: Включительная левая граница периода со смещением UTC.
+        ends_at:
+          type: string
+          format: date-time
+          description: Исключительная правая граница периода со смещением UTC.
+        title:
+          $ref: '#/components/schemas/BookingTitle'
+        participants:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        comment:
+          $ref: '#/components/schemas/BookingComment'
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        section:
+          $ref: '#/components/schemas/BookingSection'
+      if:
+        properties:
+          status:
+            const: cancelled
+      then:
+        properties:
+          section:
+            const: cancelled
+      else:
+        properties:
+          section:
+            enum: [upcoming, past]
+    BookingList:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Booking'
+    BookingCalendarEntry:
+      type: object
+      additionalProperties: false
+      required: [id, period, title]
+      description: Краткая запись для глобального расписания без владельца, числа участников и комментария.
+      properties:
+        id:
+          type: string
+          format: uuid
+        period:
+          $ref: '#/components/schemas/TeachingPeriod'
+        title:
+          $ref: '#/components/schemas/BookingTitle'
     LessonConflictError:
       allOf:
         - $ref: '#/components/schemas/Error'
         - type: object
           required: [conflicts]
           properties:
+            code:
+              const: lesson_conflict
             conflicts:
               type: array
+              minItems: 1
               description: Занятия, с которыми пересекается новое или изменённое.
               items:
                 $ref: '#/components/schemas/Lesson'
+    SlotConflictError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - properties:
+            code:
+              const: slot_conflict
     FieldError:
       type: object
       required: [field, message]
@@ -1647,10 +2266,11 @@ components:
             `invalid_token`, `token_expired`, `invalid_credentials`,
             `invalid_refresh_token`, `forbidden`, `not_found`, `login_taken`,
             `room_number_taken`, `file_too_large`, `unsupported_media_type`,
-            `lesson_conflict`.
+            `room_capacity_conflict`, `lesson_conflict`, `slot_conflict`,
+            `booking_not_editable`.
         errors:
           type: array
-          description: Ошибки отдельных полей. Есть только у `validation_error` и ошибок дублей.
+          description: Ошибки отдельных полей, когда причину можно привязать к полю запроса.
           items:
             $ref: '#/components/schemas/FieldError'
   responses:
@@ -1718,13 +2338,118 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+          examples:
+            duplicate:
+              $ref: '#/components/examples/RoomNumberTaken'
+    RoomIdError:
+      description: Некорректный UUID аудитории
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
           example:
-            message: Такой номер уже есть в корпусе
-            status_code: 409
-            code: room_number_taken
+            message: Проверьте параметры запроса
+            status_code: 400
+            code: validation_error
             errors:
-              - field: number
-                message: Такой номер уже есть в корпусе
+              - field: room_id
+                message: Укажите UUID аудитории
+    RoomFieldsError:
+      description: Некорректный UUID аудитории или недопустимые поля карточки
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Проверьте заполнение полей
+            status_code: 400
+            code: validation_error
+            errors:
+              - field: capacity
+                message: Вместимость обязательна для опубликованной аудитории
+    RoomUpdateConflict:
+      description: Номер уже занят либо вместимость ниже числа участников будущей активной брони
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            duplicate:
+              $ref: '#/components/examples/RoomNumberTaken'
+            capacity:
+              summary: Уменьшение вместимости нарушает действующую бронь
+              value:
+                message: Новая вместимость меньше числа участников будущей брони
+                status_code: 409
+                code: room_capacity_conflict
+                errors:
+                  - field: capacity
+                    message: Увеличьте вместимость, чтобы сохранить будущие брони
+    BookingIdError:
+      description: Некорректный UUID брони
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Проверьте параметры запроса
+            status_code: 400
+            code: validation_error
+            errors:
+              - field: booking_id
+                message: Укажите UUID брони
+    BookingValidationError:
+      description: Некорректные поля, неизвестный период или выбранное время уже наступило
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            invalidParticipants:
+              value:
+                message: Проверьте заполнение полей
+                status_code: 400
+                code: validation_error
+                errors:
+                  - field: participants
+                    message: Число участников превышает вместимость аудитории
+            periodStarted:
+              value:
+                message: Выберите другое время
+                status_code: 400
+                code: validation_error
+                errors:
+                  - field: period_id
+                    message: Выбранный период уже начался
+    SlotConflict:
+      description: Интервал занят учебным занятием или активной бронью
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SlotConflictError'
+          examples:
+            occupied:
+              $ref: '#/components/examples/SlotConflict'
+    BookingUpdateConflict:
+      description: Интервал занят либо исходную бронь уже нельзя изменить
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            occupied:
+              $ref: '#/components/examples/SlotConflict'
+            notEditable:
+              $ref: '#/components/examples/BookingNotEditable'
+    BookingNotEditable:
+      description: Активную бронь с начавшимся периодом нельзя отменить
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            started:
+              $ref: '#/components/examples/BookingNotEditable'
     LessonValidationError:
       description: Ошибки полей занятия
       content:
@@ -1753,31 +2478,37 @@ components:
                   - field: period_id
                     message: Выберите учебный период из списка
     LessonConflict:
-      description: Занятие пересекается с другим занятием в этой аудитории
+      description: Занятие пересекается с другим занятием или активной бронью в этой аудитории
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/LessonConflictError'
-          example:
-            message: В это время аудитория уже занята учебным занятием
-            status_code: 409
-            code: lesson_conflict
-            conflicts:
-              - id: 5f6a7b8c-0000-4000-8000-000000000001
-                room:
-                  id: 4e5f6a7b-0000-4000-8000-000000000405
-                  number: '405'
-                  building:
-                    id: 1b2c3d4e-0000-4000-8000-000000000001
-                    name: Корпус 1
-                period:
-                  id: 3d4e5f6a-0000-4000-8000-000000000001
-                  order: 1
-                  start_time: '08:50'
-                  end_time: '10:25'
-                date: '2026-10-22'
-                starts_at: '2026-10-22T08:50:00+07:00'
-                ends_at: '2026-10-22T10:25:00+07:00'
-                subject: Технология программирования
-                group: 432-1
-                teacher: Петров П. П.
+            oneOf:
+              - $ref: '#/components/schemas/LessonConflictError'
+              - $ref: '#/components/schemas/SlotConflictError'
+          examples:
+            booking:
+              $ref: '#/components/examples/SlotConflict'
+            lesson:
+              value:
+                message: В это время аудитория уже занята учебным занятием
+                status_code: 409
+                code: lesson_conflict
+                conflicts:
+                  - id: 5f6a7b8c-0000-4000-8000-000000000001
+                    room:
+                      id: 4e5f6a7b-0000-4000-8000-000000000405
+                      number: '405'
+                      building:
+                        id: 1b2c3d4e-0000-4000-8000-000000000001
+                        name: Корпус 1
+                    period:
+                      id: 3d4e5f6a-0000-4000-8000-000000000001
+                      order: 1
+                      start_time: '08:50'
+                      end_time: '10:25'
+                    date: '2026-10-22'
+                    starts_at: '2026-10-22T08:50:00+07:00'
+                    ends_at: '2026-10-22T10:25:00+07:00'
+                    subject: Технология программирования
+                    group: 432-1
+                    teacher: Петров П. П.
