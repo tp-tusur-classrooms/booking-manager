@@ -1,9 +1,11 @@
+from typing import Annotated
 import uuid
 
 from dependency_injector.wiring import Provide, inject
-from fastapi import APIRouter, Depends, Security, UploadFile
+from fastapi import APIRouter, Depends, Query, Security, UploadFile
 
 from src.api.v1.common import get_current_user, require_admin
+from src.domain.rooms.query import RoomQuery
 from src.domain.rooms.schemas import (
     ReferenceList,
     Room,
@@ -40,11 +42,12 @@ async def list_equipment(
 @router.get("/rooms", tags=["Rooms"], operation_id="listRooms")
 @inject
 async def list_rooms(
+    query: Annotated[RoomQuery, Query()],
     current_user: User = Security(get_current_user),
     service: RoomService = Depends(Provide[Container.room_service]),
 ) -> RoomList:
     """Каталог для пользователя и список управления для администратора."""
-    return await service.list(include_drafts=current_user.role == "admin")
+    return await service.list(query, include_drafts=current_user.role == "admin")
 
 
 @router.post(

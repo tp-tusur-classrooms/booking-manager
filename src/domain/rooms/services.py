@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from src.domain.common import models
 from src.domain.file.repositories import FileRepository
 from src.domain.rooms.photos import prepare_photo
+from src.domain.rooms.query import RoomQuery
 from src.domain.rooms.repositories import RoomRepository
 from src.domain.rooms.schemas import (
     Reference,
@@ -17,7 +18,7 @@ from src.domain.rooms.schemas import (
     RoomUpdate,
 )
 from src.low.database import UnitOfWork
-from src.low.exceptions import FieldError, UserException
+from src.low.exceptions import FieldError, ForbiddenException, UserException
 
 logger = logging.getLogger(__name__)
 
@@ -80,12 +81,15 @@ class RoomService:
             ]
         )
 
-    async def list(self, *, include_drafts: bool) -> RoomList:
+    async def list(self, query: RoomQuery, *, include_drafts: bool) -> RoomList:
+        if query.status is not None and not include_drafts:
+            raise ForbiddenException("Фильтр по статусу доступен только администратору")
+        rooms, total = await self.repository.list(query, include_drafts=include_drafts)
         return RoomList(
-            items=[
-                self._to_business(room)
-                for room in await self.repository.list(include_drafts=include_drafts)
-            ]
+            items=[self._to_business(room) for room in rooms],
+            total=total,
+            page=query.page,
+            page_size=query.page_size,
         )
 
     async def get(self, room_id: uuid.UUID, *, include_drafts: bool) -> Room:
