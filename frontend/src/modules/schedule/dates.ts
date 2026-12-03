@@ -40,3 +40,11 @@ const shortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'lon
 export function formatDay(date: string) {
   return shortDate.format(new Date(toUtc(date))).replace(/\s*г\.$/, '');
 }
+
+const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const weekdayName = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: 'UTC' });
+
+export function formatDayWeekday(date: string) {
+  const value = new Date(toUtc(date));
+  return `${dayMonth.format(value)}, ${weekdayName.format(value)}`;
+}
