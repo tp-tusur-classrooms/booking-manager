@@ -102,4 +102,9 @@ class DaySchedule(BaseModel):
 
 
 class LessonConflictError(APIException):
-    conflicts: list[Lesson] = Field(default_factory=list)
+    code: Literal["lesson_conflict"]
+    conflicts: list[Lesson] = Field(min_length=1)
+
+
+class SlotConflictError(APIException):
+    code: Literal["slot_conflict"]

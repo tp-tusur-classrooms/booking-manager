@@ -38,6 +38,28 @@ class ScheduleRepository:
             )
         )
 
+    async def published_room(
+        self, room_id: uuid.UUID, *, lock: bool = False
+    ) -> Room | None:
+        query = (
+            select(Room)
+            .where(Room.id == room_id, Room.status == "published")
+            .options(selectinload(Room.building))
+        )
+        if lock:
+            # FOR NO KEY UPDATE: сериализует запись занятости, не блокируя FK.
+            query = query.with_for_update(key_share=True)
+        return await self.session.scalar(query)
+
+    async def period_for_write(
+        self, period_id: uuid.UUID
+    ) -> TeachingPeriodTemplate | None:
+        return await self.session.scalar(
+            select(TeachingPeriodTemplate)
+            .where(TeachingPeriodTemplate.id == period_id)
+            .with_for_update(read=True)
+        )
+
     @staticmethod
     def _loaded() -> tuple:
         return (
@@ -83,16 +105,8 @@ class ScheduleRepository:
     async def references(
         self, data: LessonWrite
     ) -> tuple[Room, TeachingPeriodTemplate]:
-        room = await self.session.scalar(
-            select(Room)
-            .where(Room.id == data.room_id, Room.status == "published")
-            .options(selectinload(Room.building))
-        )
-        period = await self.session.scalar(
-            select(TeachingPeriodTemplate)
-            .where(TeachingPeriodTemplate.id == data.period_id)
-            .with_for_update(read=True)
-        )
+        room = await self.published_room(data.room_id, lock=True)
+        period = await self.period_for_write(data.period_id)
         errors = []
         if room is None:
             errors.append(

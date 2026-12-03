@@ -38,6 +38,13 @@ class LessonConflictException(UserException):
         )
 
 
+class SlotConflictException(UserException):
+    def __init__(self) -> None:
+        super().__init__(
+            "В это время аудитория уже занята", status_code=409, code="slot_conflict"
+        )
+
+
 class ScheduleService:
     def __init__(self, uow: UnitOfWork, repository: ScheduleRepository) -> None:
         self.uow = uow
@@ -115,13 +122,15 @@ class ScheduleService:
                 return self._to_business(saved)
         except IntegrityError as exc:
             constraint = getattr(exc.orig.__cause__, "constraint_name", None)
-            if constraint == "ex_scheduled_lesson_overlap" and interval is not None:
+            if constraint == "ex_room_occupancy_overlap" and interval is not None:
                 conflicts = await self.repository.conflicts(
                     data.room_id, interval, lesson_id
                 )
-                raise LessonConflictException(
-                    [self._to_business(item) for item in conflicts]
-                ) from exc
+                if conflicts:
+                    raise LessonConflictException(
+                        [self._to_business(item) for item in conflicts]
+                    ) from exc
+                raise SlotConflictException() from exc
             field = {
                 "fk_scheduled_lesson_room": "room_id",
                 "fk_scheduled_lesson_period": "period_id",

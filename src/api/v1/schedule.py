@@ -11,6 +11,7 @@ from src.domain.schedule.schemas import (
     LessonConflictError,
     LessonList,
     LessonWrite,
+    SlotConflictError,
     TeachingPeriodList,
 )
 from src.domain.schedule.services import ScheduleService
@@ -77,7 +78,7 @@ async def get_lesson(
     responses={
         400: {"model": APIException},
         403: {"model": APIException},
-        409: {"model": LessonConflictError},
+        409: {"model": LessonConflictError | SlotConflictError},
     },
 )
 @inject
@@ -94,7 +95,7 @@ async def create_lesson(
     dependencies=[Security(require_admin)],
     responses={
         **{status: {"model": APIException} for status in (400, 403, 404)},
-        409: {"model": LessonConflictError},
+        409: {"model": LessonConflictError | SlotConflictError},
     },
 )
 @inject
