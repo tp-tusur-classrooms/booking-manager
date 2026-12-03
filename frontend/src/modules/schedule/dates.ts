@@ -32,7 +32,7 @@ export function isDate(value: string | null): value is string {
 const longDate = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function formatDate(date: string) {
-  return longDate.format(new Date(toUtc(date)));
+  return longDate.format(new Date(toUtc(date))).replace(/\s*г\.$/, '');
 }
 
 const shortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });

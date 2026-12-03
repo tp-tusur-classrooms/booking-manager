@@ -6,7 +6,7 @@ import { ConfirmDialog, FormField, inputClass, MenuSelect, Notice, primaryButton
 import { classroomsApi, requestStatus, type Classroom } from '../classrooms/api';
 import { useRequest } from '../classrooms/use-request';
 import { periodTime, scheduleApi, type Lesson, type LessonWrite, type Period } from './api';
-import { formatDate, isDate } from './dates';
+import { formatDate, formatDay, isDate } from './dates';
 
 type Field = 'room_id' | 'period_id' | 'date' | 'subject' | 'group' | 'teacher';
 
@@ -109,12 +109,6 @@ function failure(error: unknown): { errors: Errors; problem: Problem } {
   return { errors: {}, problem: { title: 'Не удалось сохранить занятие', text: data?.message ?? 'Попробуйте ещё раз.' } };
 }
 
-const longDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-
-function dayText(date: string) {
-  return longDay.format(new Date(`${date}T00:00:00Z`));
-}
-
 function DeleteLesson({ lesson, backDate }: { lesson: Lesson; backDate: string | null }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -162,7 +156,7 @@ function DeleteLesson({ lesson, backDate }: { lesson: Lesson; backDate: string |
         <p className="mt-2 text-sm leading-[22px] text-muted">
           Аудитория {lesson.room.number} · {lesson.room.building.name}
           <br />
-          {dayText(lesson.date)} · {periodTime(lesson.period)}
+          {formatDay(lesson.date)} · {periodTime(lesson.period)}
         </p>
         <p className="mt-6 border-t border-line pt-6 text-sm leading-[22px] text-muted">
           Занятие исчезнет из расписания на эту дату. Вернуть его можно будет только добавив заново.

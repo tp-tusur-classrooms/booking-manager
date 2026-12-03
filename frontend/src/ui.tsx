@@ -23,8 +23,12 @@ export const tertiaryButton = `${buttonBase} text-ink outline-accent hover:bg-pa
 
 export const dangerButton = `${buttonBase} ${filledDisabled} bg-danger text-white outline-danger`;
 
-export const inputClass =
-  'h-12 w-full rounded-[10px] border border-line bg-white px-3 text-sm leading-[22px] text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent/20 disabled:cursor-default disabled:bg-page aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
+const fieldBase =
+  'w-full rounded-[10px] border border-line bg-white px-3 text-sm leading-[22px] text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent/20 disabled:cursor-default disabled:bg-page aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
+
+export const inputClass = `h-12 ${fieldBase}`;
+
+export const textareaClass = `${fieldBase} block min-h-12 resize-none py-3 field-sizing-content`;
 
 export type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'accent';
 

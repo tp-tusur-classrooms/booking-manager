@@ -11,6 +11,7 @@ import {
   secondaryButton,
   StatePanel,
   tertiaryButton,
+  textareaClass,
 } from '../../ui';
 import { requestStatus, type Classroom } from './api';
 import { createClassroom, getClassroomOptions, publishClassroom, updateClassroom, uploadClassroomPhoto, validationDetails } from './create-api';
@@ -287,13 +288,14 @@ export function ClassroomCreate({ room }: { room?: Classroom }) {
                   {errors.equipment && <p className="mt-2 text-xs leading-[18px] text-danger">{errors.equipment}</p>}
                 </div>
                 <FormField label="Описание" error={errors.description}>
-                  <input
+                  <textarea
                     name="description"
+                    rows={1}
                     maxLength={1000}
                     defaultValue={room?.description ?? undefined}
                     placeholder="Необязательно"
                     onChange={() => clear('description')}
-                    className={inputClass}
+                    className={textareaClass}
                   />
                 </FormField>
               </fieldset>
@@ -312,9 +314,11 @@ export function ClassroomCreate({ room }: { room?: Classroom }) {
                   </button>
                 )}
                 {pending ? (
-                  <span className={`${tertiaryButton} cursor-default text-muted`}>Отмена</span>
+                  <button type="button" disabled className={secondaryButton}>
+                    Отмена
+                  </button>
                 ) : (
-                  <Link to="/admin" className={tertiaryButton}>
+                  <Link to="/admin" className={secondaryButton}>
                     {createdId && !room ? 'К списку аудиторий' : 'Отмена'}
                   </Link>
                 )}

@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import type { ApiError } from '../api';
-import { FormField, inputClass, primaryButton, secondaryButton } from '../ui';
+import { FormField, inputClass, primaryButton, secondaryButton, textareaClass } from '../ui';
 import type { Classroom } from './classrooms/api';
 import { useRequest } from './classrooms/use-request';
 import { periodTime } from './schedule/api';
@@ -120,7 +120,7 @@ export function RoomBooking({ room }: { room: Classroom }) {
           <fieldset disabled={pending} className="mt-5 grid max-w-[640px] gap-4">
             <FormField label="Название занятия"><input name="title" maxLength={200} className={inputClass} required /></FormField>
             <FormField label="Число участников"><input name="participants" type="number" min={1} max={room.capacity} step={1} className={inputClass} required /></FormField>
-            <FormField label="Комментарий"><textarea name="comment" maxLength={1000} rows={3} className={`${inputClass} h-auto py-3`} /></FormField>
+            <FormField label="Комментарий"><textarea name="comment" maxLength={1000} rows={1} placeholder="Необязательно" className={textareaClass} /></FormField>
             <div className="flex flex-wrap gap-3">
               <button type="submit" disabled={!selected || pending} className={primaryButton}>{pending ? 'Сохраняем…' : 'Забронировать'}</button>
               <button type="button" onClick={() => { setEditing(false); setMessage(''); }} className={secondaryButton}>Отмена</button>

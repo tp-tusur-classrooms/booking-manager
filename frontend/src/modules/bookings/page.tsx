@@ -97,7 +97,7 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: CancelH
     <tr className="align-middle">
       <th scope="row" className="py-6 pr-4 text-left font-normal">
         <span className="block break-words">Ауд. {booking.room.number}</span>
-        <span className="mt-1 block truncate text-xs leading-[18px] text-muted">{booking.room.building.name}</span>
+        <span className="mt-1 block text-xs leading-[18px] break-words text-muted">{booking.room.building.name}</span>
       </th>
       <td className="py-6 pr-6 break-words">{booking.title}</td>
       <td className="py-6 pr-4 whitespace-nowrap">{formatDay(booking.date)}</td>

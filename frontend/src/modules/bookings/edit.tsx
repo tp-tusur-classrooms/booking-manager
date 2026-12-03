@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { ApiError } from '../../api';
-import { FormField, inputClass, MenuSelect, Notice, primaryButton, secondaryButton, StatePanel, type MenuOption } from '../../ui';
+import { FormField, inputClass, MenuSelect, Notice, primaryButton, secondaryButton, StatePanel, textareaClass, type MenuOption } from '../../ui';
 import { requestStatus, type Classroom } from '../classrooms/api';
 import { equipmentText, RoomPhoto, roomSummary, seats } from '../classrooms/room-view';
 import { useRequest } from '../classrooms/use-request';
@@ -370,7 +370,7 @@ function EditForm({ data }: { data: EditData }) {
               />
             </FormField>
             <FormField label="Комментарий" error={errors.comment}>
-              <input value={values.comment} maxLength={1000} onChange={change('comment')} placeholder="Необязательно" className={inputClass} />
+              <textarea rows={1} value={values.comment} maxLength={1000} onChange={change('comment')} placeholder="Необязательно" className={textareaClass} />
             </FormField>
           </div>
         </fieldset>
