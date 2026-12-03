@@ -279,7 +279,7 @@ function LessonPage({ lessonId }: { lessonId?: string }) {
         scheduleApi.periods(signal),
         lessonId ? scheduleApi.lesson(lessonId, signal) : Promise.resolve(undefined),
       ]);
-      return { rooms, periods, lesson };
+      return { rooms: rooms.filter((room) => room.status === 'published'), periods, lesson };
     },
     [lessonId],
   );

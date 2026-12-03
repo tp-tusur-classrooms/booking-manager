@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { requestStatus } from './api';
-import { createClassroom, getClassroomOptions, uploadClassroomPhoto, validationDetails } from './create-api';
+import { createClassroom, getClassroomOptions, publishClassroom, uploadClassroomPhoto, validationDetails } from './create-api';
 import { useRequest } from './use-request';
 
 const fields = ['number', 'building', 'floor', 'capacity', 'equipment', 'description', 'photo'] as const;
@@ -106,7 +106,7 @@ export function ClassroomCreate() {
 
     submitting.current = true;
     setPending(true);
-    let stage: 'create' | 'photo' = 'create';
+    let stage: 'create' | 'photo' | 'publish' = 'create';
     try {
       const id = createdId ?? await createClassroom(input);
       setCreatedId(id);
@@ -115,6 +115,8 @@ export function ClassroomCreate() {
         await uploadClassroomPhoto(id, photo);
         setPhotoUploaded(true);
       }
+      stage = 'publish';
+      await publishClassroom(id);
       if (active.current) void navigate('/admin', { replace: true, state: { created: true } });
     } catch (error) {
       const status = requestStatus(error);
@@ -133,7 +135,8 @@ export function ClassroomCreate() {
         if (!Object.keys(serverErrors).length) {
           const messages = {
             create: 'Не удалось создать аудиторию. Повторите отправку.',
-            photo: 'Аудитория уже видна в каталоге. Не удалось загрузить фото. Повторите загрузку или продолжите без фото.',
+            photo: 'Черновик сохранён. Не удалось загрузить фото. Повторите загрузку или продолжите без фото.',
+            publish: 'Не удалось опубликовать аудиторию. Повторите публикацию.',
           };
           setMessage(status === 401 || status === 403
             ? 'Для создания аудитории и загрузки фото нужен доступ администратора.'
