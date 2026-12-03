@@ -3,6 +3,7 @@ import uuid
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from src.domain.bookings.schemas import BookingWrite
 from src.domain.common.models import Booking
@@ -16,14 +17,10 @@ class BookingRepository:
     async def active_on_day(
         self, day: date, *, room_id: uuid.UUID | None = None
     ) -> list[Booking]:
-        bounds = Period.day(day)
         query = (
             select(Booking)
-            .where(
-                Booking.status == "active",
-                Booking.starts_at >= bounds.starts_at,
-                Booking.starts_at < bounds.ends_at,
-            )
+            .where(Booking.status == "active", Booking.date == day)
+            .options(selectinload(Booking.period))
             .order_by(Booking.starts_at, Booking.id)
         )
         if room_id is not None:

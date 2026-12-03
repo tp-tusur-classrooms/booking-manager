@@ -17,6 +17,7 @@ SOURCES = {"lesson": "scheduled_lesson", "booking": "booking"}
 
 
 def upgrade() -> None:
+    op.create_index("ix_booking_date", "booking", ["date"])
     op.create_table(
         "room_occupancy",
         sa.Column("kind", sa.String(16), primary_key=True),
@@ -100,3 +101,4 @@ def downgrade() -> None:
         op.execute(f"DROP TRIGGER {table}_truncate_occupancy ON {table}")
     op.execute("DROP FUNCTION sync_room_occupancy()")
     op.drop_table("room_occupancy")
+    op.drop_index("ix_booking_date", table_name="booking")

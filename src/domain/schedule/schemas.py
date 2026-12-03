@@ -109,11 +109,18 @@ class RoomAvailability(BaseModel):
     periods: list[PeriodAvailability]
 
 
-class ClassroomCalendar(BaseModel):
-    """Строка календаря; новые виды занятости можно добавить отдельными полями."""
+class BookingCalendarEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    id: uuid.UUID
+    period: TeachingPeriod
+    title: str
+
+
+class ClassroomCalendar(BaseModel):
     room: RoomSummary
     lessons: list[Lesson]
+    bookings: list[BookingCalendarEntry]
 
 
 class DaySchedule(BaseModel):

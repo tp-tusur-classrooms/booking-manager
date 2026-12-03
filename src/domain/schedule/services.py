@@ -9,6 +9,7 @@ from src.domain.common.models import ScheduledLesson
 from src.domain.schedule.periods import UNIVERSITY_TIMEZONE, Period
 from src.domain.schedule.repositories import ScheduleRepository
 from src.domain.schedule.schemas import (
+    BookingCalendarEntry,
     ClassroomCalendar,
     DaySchedule,
     Lesson,
@@ -136,9 +137,20 @@ class ScheduleService:
         periods = await self.periods()
         rooms = await self.repository.rooms()
         lessons = await self.lessons(day)
-        by_room: dict[uuid.UUID, list[Lesson]] = defaultdict(list)
+        lessons_by_room: dict[uuid.UUID, list[Lesson]] = defaultdict(list)
         for lesson in lessons.items:
-            by_room[lesson.room.id].append(lesson)
+            lessons_by_room[lesson.room.id].append(lesson)
+        bookings_by_room: dict[uuid.UUID, list[BookingCalendarEntry]] = defaultdict(
+            list
+        )
+        for booking in await self.bookings.active_on_day(day):
+            bookings_by_room[booking.room_id].append(
+                BookingCalendarEntry(
+                    id=booking.id,
+                    period=TeachingPeriod.model_validate(booking.period),
+                    title=booking.title,
+                )
+            )
         bounds = Period.day(day)
         return DaySchedule(
             date=day,
@@ -148,7 +160,9 @@ class ScheduleService:
             periods=periods.items,
             items=[
                 ClassroomCalendar(
-                    room=RoomSummary.model_validate(room), lessons=by_room[room.id]
+                    room=RoomSummary.model_validate(room),
+                    lessons=lessons_by_room[room.id],
+                    bookings=bookings_by_room[room.id],
                 )
                 for room in rooms
             ],

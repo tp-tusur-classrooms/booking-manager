@@ -188,7 +188,10 @@ class Booking(Base, AuditMixin):
     comment: Mapped[str | None] = mapped_column(sa.String(1000))
     status: Mapped[str] = mapped_column(sa.String(16), server_default="active")
 
+    period: Mapped[TeachingPeriodTemplate] = relationship(lazy="raise")
+
     __table_args__ = (
+        sa.Index("ix_booking_date", "date"),
         sa.Index("ix_booking_period", "period_id"),
         sa.Index(
             "ix_booking_room_active_start",
