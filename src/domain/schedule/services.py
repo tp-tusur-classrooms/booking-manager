@@ -179,7 +179,9 @@ class ScheduleService:
                     if lesson_id
                     else None
                 )
-                room, period = await self.repository.references(data)
+                room, period = await self.repository.references(
+                    data, previous_room_id=lesson.room_id if lesson else None
+                )
                 interval = Period.on_date(data.date, period.start_time, period.end_time)
                 saved = await self.repository.save(data, room, period, interval, lesson)
                 return self._to_business(saved)

@@ -107,8 +107,16 @@ class ScheduleRepository:
         return lesson
 
     async def references(
-        self, data: LessonWrite
+        self, data: LessonWrite, *, previous_room_id: uuid.UUID | None
     ) -> tuple[Room, TeachingPeriodTemplate]:
+        if previous_room_id is not None and previous_room_id != data.room_id:
+            # Встречные переносы должны брать блокировки аудиторий в одном порядке.
+            await self.session.execute(
+                select(Room.id)
+                .where(Room.id.in_((previous_room_id, data.room_id)))
+                .order_by(Room.id)
+                .with_for_update(key_share=True)
+            )
         room = await self.published_room(data.room_id, lock=True)
         period = await self.period_for_write(data.period_id)
         errors = []
