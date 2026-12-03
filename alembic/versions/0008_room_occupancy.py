@@ -89,13 +89,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.create_exclude_constraint(
-        "ex_scheduled_lesson_overlap",
-        "scheduled_lesson",
-        ("room_id", "="),
-        (sa.text("tstzrange(starts_at, ends_at, '[)')"), "&&"),
-        using="gist",
-    )
+    op.execute("""
+        ALTER TABLE scheduled_lesson ADD CONSTRAINT ex_scheduled_lesson_overlap
+        EXCLUDE USING gist (room_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)
+    """)
     for table in SOURCES.values():
         op.execute(f"DROP TRIGGER {table}_sync_occupancy ON {table}")
         op.execute(f"DROP TRIGGER {table}_truncate_occupancy ON {table}")
