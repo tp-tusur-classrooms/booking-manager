@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Home, Layout, NotFound, RequireAuth, RequireRole } from './layout';
 import { AdminPage } from './modules/admin';
+import { EditBookingRoute } from './modules/bookings/edit';
+import { BookingsPage } from './modules/bookings/page';
 import { CatalogPage } from './modules/catalog';
 import { LoginPage } from './modules/login';
 import { RoomRoute } from './modules/room';
@@ -29,6 +31,8 @@ function App() {
           <Route element={<RequireRole role="user" />}>
             <Route path="rooms" element={<CatalogPage />} />
             <Route path="rooms/:roomId" element={<RoomRoute />} />
+            <Route path="bookings" element={<BookingsPage />} />
+            <Route path="bookings/:bookingId/edit" element={<EditBookingRoute />} />
           </Route>
           <Route element={<RequireRole role="admin" />}>
             <Route path="admin/*" element={<AdminPage />} />
