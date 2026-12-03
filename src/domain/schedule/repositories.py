@@ -28,11 +28,11 @@ class ScheduleRepository:
         )
 
     async def rooms(self) -> list[Room]:
-        # Все аудитории BE-02 публикуются сразу; пустые строки тоже нужны календарю.
         return list(
             await self.session.scalars(
                 select(Room)
                 .join(Room.building)
+                .where(Room.status == "published")
                 .options(selectinload(Room.building))
                 .order_by(Building.name, Room.number, Room.id)
             )
@@ -85,7 +85,7 @@ class ScheduleRepository:
     ) -> tuple[Room, TeachingPeriodTemplate]:
         room = await self.session.scalar(
             select(Room)
-            .where(Room.id == data.room_id)
+            .where(Room.id == data.room_id, Room.status == "published")
             .options(selectinload(Room.building))
         )
         period = await self.session.scalar(
@@ -96,7 +96,7 @@ class ScheduleRepository:
         errors = []
         if room is None:
             errors.append(
-                FieldError(field="room_id", message="Выберите существующую аудиторию")
+                FieldError(field="room_id", message="Выберите опубликованную аудиторию")
             )
         if period is None:
             errors.append(
