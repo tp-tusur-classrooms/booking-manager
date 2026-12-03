@@ -1,6 +1,9 @@
 import { isAxiosError } from 'axios';
 import { api } from '../../api';
-import { writeRoomQuery, type RoomQuery } from './query';
+import { emptyRoomQuery, writeRoomQuery, type RoomQuery } from './query';
+
+const ALL_PAGE_SIZE = 100;
+const MAX_PAGES = 50;
 
 export type Reference = { id: string; name: string };
 
@@ -34,10 +37,17 @@ export const classroomsApi = {
     const total = typeof data.total === 'number' ? data.total : items.length;
     return { items, total, page: data.page ?? query.page, page_size: data.page_size ?? pageSize };
   },
+  async all(query: RoomQuery, signal: AbortSignal) {
+    const items: Classroom[] = [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const result = await classroomsApi.search({ ...query, page }, ALL_PAGE_SIZE, signal);
+      items.push(...result.items);
+      if (items.length >= result.total || result.items.length < ALL_PAGE_SIZE) break;
+    }
+    return items;
+  },
   async list(signal: AbortSignal) {
-    const { data } = await api.get<{ items: Classroom[] }>('/rooms', { signal });
-    if (!Array.isArray(data?.items)) throw new Error('Некорректный список аудиторий');
-    return data.items;
+    return classroomsApi.all(emptyRoomQuery, signal);
   },
   async get(id: string, signal: AbortSignal) {
     const { data } = await api.get<Classroom>(`/rooms/${encodeURIComponent(id)}`, { signal });

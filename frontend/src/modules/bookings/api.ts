@@ -1,5 +1,6 @@
 import { api } from '../../api';
-import type { Classroom } from '../classrooms/api';
+import { classroomsApi } from '../classrooms/api';
+import { emptyRoomQuery } from '../classrooms/query';
 import type { Period, RoomSummary } from '../schedule/api';
 
 export type BookingSection = 'upcoming' | 'past' | 'cancelled';
@@ -87,16 +88,11 @@ export const bookingsApi = {
     return data;
   },
   async rooms(signal: AbortSignal) {
-    const { data } = await api.get<{ items: Classroom[] }>('/rooms', { params: { page_size: 100 }, signal });
-    if (!Array.isArray(data?.items)) throw new Error('Некорректный список аудиторий');
-    return data.items.filter((room) => room.status === 'published');
+    const rooms = await classroomsApi.list(signal);
+    return rooms.filter((room) => room.status === 'published');
   },
   async freeRooms(date: string, periodId: string, signal: AbortSignal) {
-    const { data } = await api.get<{ items: Classroom[] }>('/rooms', {
-      params: { date, period_id: periodId, page_size: 100 },
-      signal,
-    });
-    if (!Array.isArray(data?.items)) throw new Error('Некорректный список аудиторий');
-    return { date, periodId, ids: data.items.map((room) => room.id) };
+    const rooms = await classroomsApi.all({ ...emptyRoomQuery, date, period_id: periodId }, signal);
+    return { date, periodId, ids: rooms.map((room) => room.id) };
   },
 };
