@@ -93,6 +93,8 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.build.yml build backend frontend
       - name: Test migrations, API proxy, SPA routing and data persistence
         run: bash scripts/smoke_compose.sh
+      - name: Test room catalogue filters and availability
+        run: bash scripts/check_room_filters.sh
       - name: Compose logs
         if: failure()
         run: docker compose logs --no-color
