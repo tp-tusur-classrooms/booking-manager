@@ -39,3 +39,4 @@ docker compose up -d --wait --wait-timeout 120
 curl -fsS "$api/rooms/$room_id" "${auth[@]}" | jq -e --arg url "$photo_url" '.photo_url == $url'
 curl -fsS "$photo_url" -o "$tmp_dir/after"
 cmp "$tmp_dir/before" "$tmp_dir/after"
+bash scripts/check_my_bookings.sh "$api" "$room_id" "$token"
