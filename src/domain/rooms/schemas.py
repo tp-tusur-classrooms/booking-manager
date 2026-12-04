@@ -92,3 +92,6 @@ class Room(BaseModel):
 
 class RoomList(BaseModel):
     items: list[Room]
+    page: int
+    page_size: int
+    total: int

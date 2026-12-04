@@ -46,3 +46,13 @@ class Booking(BaseModel):
     comment: str | None
     status: BookingStatus
     section: BookingSection
+
+
+SortOrder = Literal["asc", "desc"]
+
+
+class BookingList(BaseModel):
+    items: list[Booking]
+    page: int
+    page_size: int
+    total: int

@@ -1,13 +1,17 @@
-from datetime import date
+from datetime import date, datetime
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
-from src.domain.bookings.schemas import BookingWrite
-from src.domain.common.models import Booking
-from src.domain.schedule.periods import Period
+from src.domain.bookings.schemas import BookingSection, SortOrder
+from src.domain.common.models import Booking, Room
+
+DETAILS = (
+    joinedload(Booking.room).joinedload(Room.building),
+    joinedload(Booking.period),
+)
 
 
 class BookingRepository:
@@ -27,21 +31,62 @@ class BookingRepository:
             query = query.where(Booking.room_id == room_id)
         return list(await self.session.scalars(query))
 
-    async def create(
-        self, owner_id: uuid.UUID, data: BookingWrite, interval: Period
-    ) -> Booking:
-        booking = Booking(
-            owner_id=owner_id,
-            room_id=data.room_id,
-            period_id=data.period_id,
-            date=data.date,
-            starts_at=interval.starts_at,
-            ends_at=interval.ends_at,
-            title=data.title,
-            participants=data.participants,
-            comment=data.comment,
+    async def owned(
+        self, owner_id: uuid.UUID, booking_id: uuid.UUID, *, lock: bool
+    ) -> Booking | None:
+        query = (
+            select(Booking)
+            .where(Booking.owner_id == owner_id, Booking.id == booking_id)
+            .options(*DETAILS)
         )
+        if lock:
+            query = query.with_for_update(of=Booking)
+        return await self.session.scalar(query)
+
+    async def list_owned(
+        self,
+        owner_id: uuid.UUID,
+        section: BookingSection | None,
+        sort_order: SortOrder,
+        page: int,
+        page_size: int,
+        now: datetime,
+    ) -> tuple[list[Booking], int]:
+        filters = [Booking.owner_id == owner_id]
+        if section == "cancelled":
+            filters.append(Booking.status == "cancelled")
+        elif section is not None:
+            filters.extend(
+                [
+                    Booking.status == "active",
+                    Booking.starts_at > now
+                    if section == "upcoming"
+                    else Booking.starts_at <= now,
+                ]
+            )
+        total = (
+            await self.session.scalar(
+                select(func.count()).select_from(Booking).where(*filters)
+            )
+            or 0
+        )
+        offset = (page - 1) * page_size
+        if offset >= total:
+            return [], total
+        order = (
+            Booking.starts_at.asc() if sort_order == "asc" else Booking.starts_at.desc()
+        )
+        query = (
+            select(Booking)
+            .where(*filters)
+            .options(*DETAILS)
+            .order_by(order, Booking.id)
+            .limit(page_size)
+            .offset(offset)
+        )
+        return list(await self.session.scalars(query)), total
+
+    async def save(self, booking: Booking) -> None:
         self.session.add(booking)
         await self.session.flush()
         await self.session.refresh(booking, attribute_names=["starts_at", "ends_at"])
-        return booking

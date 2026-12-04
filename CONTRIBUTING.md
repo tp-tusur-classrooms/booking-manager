@@ -45,6 +45,7 @@ Workflow `.github/workflows/ci.yml` запускается на каждом PR 
 | `PR policy` | Рабочие ветки направлены в `develop`; в `main` принимается только собственная `develop` |
 | `Backend` | Python 3.13, `uv sync --locked --dev`, Ruff lint и форматирование всего проекта, все тесты unittest из `tests/` |
 | `Frontend` | Node.js по `frontend/.nvmrc`, npm из `frontend/package.json`, `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build` |
+| `Compose smoke test` | Сборка образов, запуск с миграциями, маршрутизация Caddy и проверка сохранности БД и фото при пересоздании контейнеров |
 
 Обязательность этих трёх статусов и одного одобрения задаётся в настройках
 защиты **обеих** веток GitHub, вместе с запретом обхода администраторами,
@@ -66,12 +67,13 @@ force push и удаления. При изменении имён job необ�
 
 ## Права и секреты
 
-- Workflow имеет только `contents: read`; checkout не сохраняет токен в Git.
+- Проверки используют `contents: read`. Задание публикации из тега версии
+  дополнительно получает `packages: write`. Checkout не сохраняет токен в Git.
 - Используется `pull_request`, без выполнения кода PR через `pull_request_target`.
 - Actions закреплены полными SHA, версия uv фиксирована. Рабочие секреты CI не нужны.
 - `config/prod/`, `.env*` (кроме `.env.example`) и локальные артефакты исключены из Git.
-- В `config/example/` и Compose находятся только демонстрационные данные для
-  локальной разработки. Не используйте их в рабочем окружении.
+- `config/example/` содержит демонстрационные настройки для локальной разработки.
+  Compose получает пароль PostgreSQL и ключ JWT из окружения.
 - Реальные пароли и ключи храните в защищённых настройках окружения или GitHub
   Actions Secrets. Не добавляйте их в workflow, исходники, PR или журналы CI.
 - В Settings → Actions → General задайте для `GITHUB_TOKEN` read-only permissions
