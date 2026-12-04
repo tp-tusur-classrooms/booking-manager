@@ -97,10 +97,8 @@ function ScheduleTable({ data, date, editable }: { data: DaySchedule; date: stri
             {data.items.map(({ room, lessons, bookings }) => (
               <tr key={room.id} className="[&:not(:last-child)>*]:border-b [&>*]:border-line">
                 <th scope="row" className="sticky left-0 z-10 bg-white px-6 py-3 align-middle font-normal">
-                  <span className="block font-bold whitespace-nowrap">Ауд. {room.number}</span>
-                  <span className="block text-xs leading-[18px] whitespace-nowrap text-muted">
-                    {room.building.name}
-                  </span>
+                  <span className="block font-bold break-words">Ауд. {room.number}</span>
+                  <span className="mt-0.5 block text-xs leading-[18px] break-words text-muted">{room.building.name}</span>
                 </th>
                 {data.periods.map((period) => {
                   const entries = lessonsAt(lessons, period);

@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, type ApiError } from '../api';
-import { FormField, inputClass, primaryButton, secondaryButton } from '../ui';
+import { FormField, inputClass, Notice, primaryButton, secondaryButton } from '../ui';
 
 const fields = [
   { name: 'name', label: 'Имя', autocomplete: 'name' },
@@ -28,10 +28,13 @@ export function UserCreate() {
     const password = String(data.get('password') ?? '');
     const confirm_password = String(data.get('confirm_password') ?? '');
     const next: Record<string, string> = {};
-    if (!/^[A-Za-zА-ЯЁа-яё -]{1,50}$/.test(name)) next.name = 'Введите имя длиной до 50 символов.';
-    if (!/^[A-Za-z0-9._-]{3,32}$/.test(login)) next.login = 'Введите от 3 до 32 латинских букв, цифр или знаков . _ -';
-    if (!/^[A-Za-z0-9!#$%&*+\-.<=>?@^_]{8,16}$/.test(password)) next.password = 'Введите допустимый пароль длиной от 8 до 16 символов.';
-    if (!confirm_password || password !== confirm_password) next.confirm_password = 'Пароли должны совпадать.';
+    if (!name) next.name = 'Введите имя';
+    else if (!/^[A-Za-zА-ЯЁа-яё -]{1,50}$/.test(name)) next.name = 'Только буквы, пробел и дефис, не больше 50 символов';
+    if (!login) next.login = 'Введите логин';
+    else if (!/^[A-Za-z0-9._-]{3,32}$/.test(login)) next.login = 'От 3 до 32 символов: латинские буквы, цифры и . _ -';
+    if (!password) next.password = 'Введите пароль';
+    else if (!/^[A-Za-z0-9!#$%&*+\-.<=>?@^_]{8,16}$/.test(password)) next.password = 'От 8 до 16 символов: латинские буквы, цифры и знаки';
+    if (!confirm_password || password !== confirm_password) next.confirm_password = 'Пароли должны совпадать';
     setErrors(next);
     setMessage('');
     setCreated('');
@@ -48,7 +51,7 @@ export function UserCreate() {
       const issues = response?.data?.errors ?? [];
       const fieldErrors = Object.fromEntries(issues.filter((issue) => fields.some(({ name }) => name === issue.field))
         .map(({ field, message }) => [field, message]));
-      if (response?.status === 409) fieldErrors.login ??= 'Этот логин уже занят.';
+      if (response?.status === 409) fieldErrors.login ??= 'Такой логин уже занят';
       setErrors(fieldErrors);
       if (!Object.keys(fieldErrors).length) setMessage(response?.data?.message || 'Не удалось создать пользователя. Повторите попытку.');
     } finally {
@@ -64,8 +67,16 @@ export function UserCreate() {
       <p className="mt-2 text-sm text-muted">Новая учётная запись получит роль пользователя.</p>
       <form noValidate onSubmit={(event) => void submit(event)} aria-busy={pending}
         className="mt-8 max-w-[640px] rounded-2xl border border-line bg-white p-6 sm:p-8">
-        {created && <p role="status" className="mb-5 rounded-xl bg-[#e7f3ed] p-4 text-sm text-[#246447]">Пользователь {created} создан. Можно создать следующего.</p>}
-        {message && <p role="alert" className="mb-5 text-sm text-danger">{message}</p>}
+        {created && (
+          <div className="mb-6">
+            <Notice tone="success" title={`Пользователь ${created} создан`} text="Можно создать следующего или вернуться к списку аудиторий." />
+          </div>
+        )}
+        {message && (
+          <div className="mb-6">
+            <Notice title="Не удалось создать пользователя" text={message} />
+          </div>
+        )}
         <fieldset disabled={pending} className="grid gap-5">
           {fields.map(({ name, label, autocomplete }) => (
             <FormField key={name} label={label} error={errors[name]}>

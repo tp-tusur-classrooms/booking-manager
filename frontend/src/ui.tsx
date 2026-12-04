@@ -1,16 +1,72 @@
-import { cloneElement, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
-export const primaryButton =
-  'inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] bg-accent px-4 text-sm leading-5 text-white outline-accent focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:bg-line disabled:text-muted';
+const buttonBase =
+  'inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] px-4 text-sm leading-5 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:text-muted';
 
-export const secondaryButton =
-  'inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-line bg-white px-4 text-sm leading-5 text-ink outline-accent hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:text-muted disabled:hover:bg-white';
+const filledDisabled = 'disabled:border-transparent disabled:bg-line';
 
-export const dangerButton =
-  'inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] bg-danger px-4 text-sm leading-5 text-white outline-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:bg-line disabled:text-muted';
+export const primaryButton = `${buttonBase} ${filledDisabled} bg-accent text-white outline-accent`;
 
-export const inputClass =
-  'h-12 w-full rounded-[10px] border border-line bg-white px-3 text-sm leading-[22px] text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent/20 aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
+export const secondaryButton = `${buttonBase} ${filledDisabled} border border-line bg-white text-ink outline-accent hover:bg-page`;
+
+export const tertiaryButton = `${buttonBase} text-ink outline-accent hover:bg-page disabled:hover:bg-transparent`;
+
+export const dangerButton = `${buttonBase} ${filledDisabled} bg-danger text-white outline-danger`;
+
+const fieldBase =
+  'w-full rounded-[10px] border border-line bg-white px-3 text-sm leading-[22px] text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent/20 disabled:cursor-default disabled:bg-page aria-invalid:border-danger aria-invalid:focus:ring-danger/20';
+
+export const inputClass = `h-12 ${fieldBase}`;
+
+export const textareaClass = `${fieldBase} block min-h-12 resize-none py-3 field-sizing-content`;
+
+export type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'accent';
+
+const badgeTones: Record<Tone, string> = {
+  success: 'bg-success-soft text-success',
+  warning: 'bg-warning-soft text-warning',
+  neutral: 'bg-line/60 text-muted',
+  danger: 'bg-error-soft text-danger',
+  accent: 'bg-accent-soft text-accent',
+};
+
+export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <span className={`inline-flex h-[26px] w-fit shrink-0 items-center rounded-full px-3 text-xs leading-[18px] whitespace-nowrap ${badgeTones[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className'> & { label: ReactNode };
+
+export function Checkbox({ label, ...input }: CheckboxProps) {
+  return (
+    <label className="flex w-fit cursor-pointer items-center gap-3 text-sm leading-[22px] text-ink has-disabled:cursor-default has-disabled:text-muted">
+      <span className="relative inline-flex size-[18px] shrink-0">
+        <input
+          {...input}
+          type="checkbox"
+          className="peer size-[18px] cursor-pointer appearance-none rounded-[5px] border border-line bg-white outline-accent checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:bg-page"
+        />
+        <svg aria-hidden="true" viewBox="0 0 18 18" className="pointer-events-none absolute inset-0 hidden text-white peer-checked:block">
+          <path d="M5 9.5l2.5 2.5L13 6.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+      {label}
+    </label>
+  );
+}
 
 interface FormFieldProps {
   label: string;
@@ -232,9 +288,17 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel, busy, on
   );
 }
 
-export function Notice({ title, text }: { title: string; text: string }) {
+type NoticeTone = 'error' | 'warning' | 'success';
+
+const noticeTones: Record<NoticeTone, string> = {
+  error: 'border-danger/15 bg-error-soft',
+  warning: 'border-warning/15 bg-warning-soft',
+  success: 'border-success/15 bg-success-soft',
+};
+
+export function Notice({ title, text, tone = 'error' }: { title: string; text: string; tone?: NoticeTone }) {
   return (
-    <div role="alert" className="flex flex-col gap-1 rounded-xl border border-line bg-error-soft p-4">
+    <div role={tone === 'success' ? 'status' : 'alert'} className={`flex flex-col gap-1 rounded-xl border p-4 ${noticeTones[tone]}`}>
       <p className="text-sm leading-5 text-ink">{title}</p>
       <p className="text-xs leading-[18px] text-muted">{text}</p>
     </div>

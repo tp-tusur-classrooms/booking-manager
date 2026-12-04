@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import {
+  Badge,
+  Checkbox,
   FormField,
   inputClass,
   MenuSelect,
@@ -9,6 +11,7 @@ import {
   primaryButton,
   secondaryButton,
   StatePanel,
+  tertiaryButton,
   type MenuOption,
 } from '../ui';
 import { classroomsApi, type Classroom, type Reference } from './classrooms/api';
@@ -56,8 +59,8 @@ function RoomCard({ room, free }: { room: Classroom; free: boolean }) {
           <span className="text-xs leading-[18px] text-muted">{roomSummary(room)}</span>
           <span className="text-xs leading-[18px] text-muted">{equipmentText(room)}</span>
           {free && (
-            <span className="mt-1.5 inline-flex h-[26px] w-fit items-center rounded-full bg-[#e7f3ed] px-3 text-xs text-[#246447]">
-              Свободна
+            <span className="mt-1.5">
+              <Badge tone="success">Свободна</Badge>
             </span>
           )}
         </span>
@@ -226,15 +229,11 @@ function FiltersPanel({
           <ul className="flex flex-col gap-3">
             {(options?.equipment ?? []).map((item) => (
               <li key={item.id}>
-                <label className="flex cursor-pointer items-center gap-3 text-sm leading-[22px]">
-                  <input
-                    type="checkbox"
-                    checked={query.equipment_ids.includes(item.id)}
-                    onChange={(event) => toggle(item.id, event.target.checked)}
-                    className="size-[18px] shrink-0 cursor-pointer rounded accent-accent"
-                  />
-                  {item.name}
-                </label>
+                <Checkbox
+                  label={item.name}
+                  checked={query.equipment_ids.includes(item.id)}
+                  onChange={(event) => toggle(item.id, event.target.checked)}
+                />
               </li>
             ))}
           </ul>
@@ -243,7 +242,7 @@ function FiltersPanel({
       <button
         type="button"
         onClick={onReset}
-        className="h-11 w-full cursor-pointer rounded-[10px] text-sm leading-5 text-ink outline-accent hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${tertiaryButton} w-full`}
       >
         Сбросить
       </button>

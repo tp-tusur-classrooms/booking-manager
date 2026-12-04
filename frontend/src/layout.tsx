@@ -1,6 +1,5 @@
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import logo from './assets/logo.svg';
-import bell from './assets/notifications.svg';
 import { homeByRole, useSession, type Role } from './session';
 
 const navByRole: Record<Role, { to: string; label: string }[]> = {
@@ -94,11 +93,6 @@ function Header() {
           ))}
         </nav>
         <div className="ml-auto flex h-[72px] items-center lg:h-auto">
-          {user.role === 'admin' && (
-            <span className="mr-4 hidden border-r border-nav-line pr-4 sm:block">
-              <img src={bell} alt="Уведомления" />
-            </span>
-          )}
           <span
             aria-hidden="true"
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-avatar text-[13px] font-bold text-black"

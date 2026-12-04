@@ -1,6 +1,15 @@
 import classroom from '../../assets/classroom.png';
-import { plural } from '../../ui';
+import { plural, type Tone } from '../../ui';
 import type { Classroom } from './api';
+
+export const roomStatus: Record<Classroom['status'], { label: string; tone: Tone }> = {
+  published: { label: 'Опубликована', tone: 'success' },
+  draft: { label: 'Черновик', tone: 'neutral' },
+};
+
+export function roomPlace(room: Classroom) {
+  return typeof room.floor === 'number' ? `${room.building.name} · ${room.floor} этаж` : room.building.name;
+}
 
 export function seats(capacity: number) {
   return `${capacity} ${plural(capacity, ['место', 'места', 'мест'])}`;
