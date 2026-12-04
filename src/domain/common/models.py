@@ -188,6 +188,7 @@ class Booking(Base, AuditMixin):
     comment: Mapped[str | None] = mapped_column(sa.String(1000))
     status: Mapped[str] = mapped_column(sa.String(16), server_default="active")
 
+    room: Mapped[Room] = relationship(lazy="raise")
     period: Mapped[TeachingPeriodTemplate] = relationship(lazy="raise")
 
     __table_args__ = (
