@@ -138,9 +138,20 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker compose push backend frontend
+          set -euo pipefail
+          digest() {
+            docker buildx imagetools inspect "$1" | awk '/^Digest:/ {print $2}'
+          }
           for service in backend frontend; do
             image="$BOOKING_IMAGE_PREFIX-$service"
+            docker push "$image:$BOOKING_IMAGE_TAG"
             docker tag "$image:$BOOKING_IMAGE_TAG" "$image:$GITHUB_REF_NAME"
             docker push "$image:$GITHUB_REF_NAME"
+            commit_digest="$(digest "$image:$BOOKING_IMAGE_TAG")"
+            version_digest="$(digest "$image:$GITHUB_REF_NAME")"
+            if [[ -z "$commit_digest" || "$commit_digest" != "$version_digest" ]]; then
+              echo "::error::Release and commit tags do not match for $image"
+              exit 1
+            fi
+            echo "Verified $image:$GITHUB_REF_NAME and $image:$BOOKING_IMAGE_TAG at $commit_digest"
           done
